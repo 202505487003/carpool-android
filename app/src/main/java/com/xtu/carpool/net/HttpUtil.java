@@ -44,7 +44,7 @@ public class HttpUtil {
     public static final String BASE_URL = "http://172.17.193.242:8080";
 
     /** 云端项目地址，形如 https://abcdefgh.supabase.co（结尾不要带斜杠和 /rest/v1） */
-    public static final String CLOUD_URL = "https://ihkdozoznagyhzvvpttspr.supabase.co";
+    public static final String CLOUD_URL = "https://ihkdoznagyhzvpqtuspr.supabase.co";
 
     /** 云端 anon / publishable key */
     public static final String CLOUD_KEY = "sb_publishable_57XbK2wR7SWfIzTYPJHN1w_tNeKdOA0";
@@ -96,7 +96,7 @@ public class HttpUtil {
             runCloud(callback, new CloudTask() {
                 @Override
                 public String run() throws IOException {
-                    String body = cloudGet("/trip?userId=eq." + userId + "&order=createTime.desc");
+                         String body = cloudGet("/trip?userId=eq." + userId + "&status=neq.deleted&order=createTime.desc");
                     return ok(parseArr(body));
                 }
             });
@@ -107,7 +107,7 @@ public class HttpUtil {
             runCloud(callback, new CloudTask() {
                 @Override
                 public String run() throws IOException {
-                    JSONArray arr = parseArr(cloudGet("/trip?tripId=eq." + tripId));
+                        JSONArray arr = parseArr(cloudGet("/trip?tripId=eq." + tripId + "&status=neq.deleted"));
                     if (arr.length() == 0) {
                         return fail(400, "行程不存在或已删除");
                     }
