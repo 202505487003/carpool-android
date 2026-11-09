@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 应用图标：蓝色圆底 + 白色小汽车（Material directions_car 图形缩放到 108dp 画布） -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <path
+        android:fillColor="#1E6FFF"
+        android:pathData="M54,54m-54,0a54,54 0,1 1,108 0a54,54 0,1 1,-108 0" />
+
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M75.68,24.04C74.88,21.68 72.64,20 70,20h-44c-2.64,0 -4.84,1.68 -5.68,4.04L12,48v32c0,2.2 1.8,4 4,4h4c2.2,0 4,-1.8 4,-4v-4h48v4c0,2.2 1.8,4 4,4h4c2.2,0 4,-1.8 4,-4V48l-8.32,-23.96zM26,64c-3.32,0 -6,-2.68 -6,-6s2.68,-6 6,-6 6,2.68 6,6 -2.68,6 -6,6zm44,0c-3.32,0 -6,-2.68 -6,-6s2.68,-6 6,-6 6,2.68 6,6 -2.68,6 -6,6zM20,44l6,-18h44l6,18H20z" />
+</vector>

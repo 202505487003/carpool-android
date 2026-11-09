@@ -1,0 +1,187 @@
+package com.xtu.carpool;
+
+import android.app.DatePickerDialog;
+import android.app.TimePickerDialog;
+import android.os.Bundle;
+import android.text.TextUtils;
+import android.widget.ArrayAdapter;
+import android.widget.AutoCompleteTextView;
+import android.widget.Button;
+import android.widget.EditText;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import androidx.appcompat.app.AppCompatActivity;
+
+import com.xtu.carpool.net.HttpUtil;
+import com.xtu.carpool.util.SpUtil;
+
+import org.json.JSONException;
+import org.json.JSONObject;
+
+import java.io.IOException;
+import java.text.ParseException;
+import java.text.SimpleDateFormat;
+import java.util.Calendar;
+import java.util.Locale;
+
+import okhttp3.Call;
+import okhttp3.Callback;
+import okhttp3.Response;
+
+/**
+ * 页面3：发布行程
+ * 出发地/目的地为「可输入的下拉框」：预设常用地点可选，也可手动输入任意地点；
+ * 出发时间用日期+时间选择器，且不允许早于当前时间；
+ * 备注可选填，用于补充说明（如可带行李）。
+ */
+public class PublishActivity extends AppCompatActivity {
+
+    private static final String[] START_PLACES = {"湘大东门", "湘大南门", "教师公寓"};
+    private static final String[] END_PLACES = {"湘潭北站", "湘潭站", "建设路口", "长沙"};
+
+    private AutoCompleteTextView actvStart;
+    private AutoCompleteTextView actvEnd;
+    private TextView tvDepartTime;
+    private EditText seatEt;
+    private EditText contactEt;
+    private EditText remarkEt;
+    private String departTime = "";
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        setContentView(R.layout.activity_publish);
+
+        actvStart = findViewById(R.id.actv_start);
+        actvEnd = findViewById(R.id.actv_end);
+        tvDepartTime = findViewById(R.id.tv_depart_time);
+        seatEt = findViewById(R.id.et_seat);
+        contactEt = findViewById(R.id.et_contact);
+        remarkEt = findViewById(R.id.et_remark);
+        Button btnPickTime = findViewById(R.id.btn_pick_time);
+        Button btnSubmit = findViewById(R.id.btn_submit);
+
+        setupAutoComplete(actvStart, START_PLACES);
+        setupAutoComplete(actvEnd, END_PLACES);
+
+        btnPickTime.setOnClickListener(v -> showDateTimePicker());
+        btnSubmit.setOnClickListener(v -> onSubmit());
+    }
+
+    /** 可输入的下拉框：点开显示预设地点，同时允许直接打字 */
+    private void setupAutoComplete(AutoCompleteTextView actv, String[] places) {
+        ArrayAdapter<String> adapter = new ArrayAdapter<>(this,
+                android.R.layout.simple_dropdown_item_1line, places);
+        actv.setAdapter(adapter);
+        actv.setThreshold(0);
+        actv.setOnClickListener(v -> actv.showDropDown());
+        actv.setOnFocusChangeListener((v, hasFocus) -> {
+            if (hasFocus) {
+                actv.showDropDown();
+            }
+        });
+    }
+
+    private void showDateTimePicker() {
+        Calendar c = Calendar.getInstance();
+        new DatePickerDialog(this, (view, year, month, dayOfMonth) -> {
+            int hour = c.get(Calendar.HOUR_OF_DAY);
+            int minute = c.get(Calendar.MINUTE);
+            new TimePickerDialog(this, (tp, h, m) -> {
+                Calendar chosen = Calendar.getInstance();
+                chosen.set(year, month, dayOfMonth, h, m);
+                departTime = new SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.CHINA)
+                        .format(chosen.getTime());
+                tvDepartTime.setText(departTime);
+            }, hour, minute, true).show();
+        }, c.get(Calendar.YEAR), c.get(Calendar.MONTH), c.get(Calendar.DAY_OF_MONTH)).show();
+    }
+
+    private void onSubmit() {
+        String startPlace = actvStart.getText().toString().trim();
+        String endPlace = actvEnd.getText().toString().trim();
+        String seatStr = seatEt.getText().toString().trim();
+        String contact = contactEt.getText().toString().trim();
+        String remark = remarkEt.getText().toString().trim();
+
+        if (TextUtils.isEmpty(startPlace)) {
+            Toast.makeText(this, "请选择或填写出发地", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        if (TextUtils.isEmpty(endPlace)) {
+            Toast.makeText(this, "请选择或填写目的地", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        if (TextUtils.isEmpty(departTime)) {
+            Toast.makeText(this, "请选择出发时间", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        // 出发时间不能早于当前时间，否则发布即过期
+        SimpleDateFormat fmt = new SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.CHINA);
+        try {
+            if (fmt.parse(departTime).getTime() <= System.currentTimeMillis()) {
+                Toast.makeText(this, "出发时间不能早于当前时间，请重新选择", Toast.LENGTH_SHORT).show();
+                return;
+            }
+        } catch (ParseException ignored) {
+        }
+        int seatLeft;
+        try {
+            seatLeft = Integer.parseInt(seatStr);
+        } catch (NumberFormatException e) {
+            Toast.makeText(this, "剩余座位必须填写数字", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        if (seatLeft <= 0) {
+            Toast.makeText(this, "剩余座位必须大于0", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        if (TextUtils.isEmpty(contact)) {
+            Toast.makeText(this, "请填写联系方式", Toast.LENGTH_SHORT).show();
+            return;
+        }
+
+        JSONObject body = new JSONObject();
+        try {
+            body.put("userId", SpUtil.getUserId(this));
+            body.put("startPlace", startPlace);
+            body.put("endPlace", endPlace);
+            body.put("departTime", departTime);
+            body.put("seatLeft", seatLeft);
+            body.put("contact", contact);
+            body.put("remark", remark);
+        } catch (JSONException ignored) {
+        }
+
+        HttpUtil.postJson("/api/trip/publish", body.toString(), new Callback() {
+            @Override
+            public void onFailure(Call call, IOException e) {
+                runOnUiThread(() -> Toast.makeText(PublishActivity.this,
+                        "发布失败：" + e.getMessage(), Toast.LENGTH_LONG).show());
+            }
+
+            @Override
+            public void onResponse(Call call, Response response) throws IOException {
+                String resp = response.body().string();
+                try {
+                    JSONObject json = new JSONObject(resp);
+                    if (json.optInt("code", -1) == 200) {
+                        runOnUiThread(() -> {
+                            Toast.makeText(PublishActivity.this, "发布成功",
+                                    Toast.LENGTH_SHORT).show();
+                            finish();
+                        });
+                    } else {
+                        String msg = json.optString("msg");
+                        runOnUiThread(() -> Toast.makeText(PublishActivity.this, msg,
+                                Toast.LENGTH_SHORT).show());
+                    }
+                } catch (JSONException e) {
+                    runOnUiThread(() -> Toast.makeText(PublishActivity.this,
+                            "数据解析失败", Toast.LENGTH_SHORT).show());
+                }
+            }
+        });
+    }
+}
