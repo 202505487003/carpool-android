@@ -1,5 +1,6 @@
 package com.xtu.carpool;
 
+import android.content.Intent;
 import android.os.Bundle;
 import android.view.View;
 import android.widget.TextView;
@@ -62,6 +63,13 @@ public class BookingActivity extends AppCompatActivity {
         adapter = new BookingAdapter(this);
         adapter.setData(list);
         adapter.setOnHandleListener(this::handle);
+        adapter.setOnRateListener(booking -> {
+            Intent intent = new Intent(this, RateActivity.class);
+            intent.putExtra("tripId", booking.getTripId());
+            intent.putExtra("toUserId", booking.getUserId());
+            intent.putExtra("toName", booking.getContact());
+            startActivity(intent);
+        });
         recyclerView.setAdapter(adapter);
     }
 

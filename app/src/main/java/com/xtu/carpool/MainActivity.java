@@ -1,5 +1,7 @@
 package com.xtu.carpool;
 
+import android.app.DatePickerDialog;
+import android.app.TimePickerDialog;
 import android.content.Intent;
 import android.graphics.Color;
 import android.os.Bundle;
@@ -60,6 +62,12 @@ public class MainActivity extends AppCompatActivity {
     private TextView emptyView;
     private TextView[] chips;
     private int filter = FILTER_ALL;
+    private TextView timePickView;
+    private TextView timeClearView;
+    /** 想几点走：0 表示不限制，否则是该时间的时间戳 */
+    private long targetMillis = 0;
+    /** 允许的偏差：前后各 1 小时 */
+    private static final long TIME_WINDOW = 60L * 60L * 1000L;
 
     private final SimpleDateFormat fullFmt =
             new SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.CHINA);
@@ -111,6 +119,7 @@ public class MainActivity extends AppCompatActivity {
         });
 
         setupFilters();
+        setupTimeFilter();
 
         Button publishBtn = findViewById(R.id.btn_publish);
         publishBtn.setOnClickListener(v -> startActivity(new Intent(this, PublishActivity.class)));
@@ -138,6 +147,89 @@ public class MainActivity extends AppCompatActivity {
         paintChips();
     }
 
+
+    /** 时间筛选：选一个目标出发时间，只看前后 1 小时内的车 */
+    private void setupTimeFilter() {
+        timePickView = findViewById(R.id.tv_time_pick);
+        timeClearView = findViewById(R.id.tv_time_clear);
+        if (timePickView == null) {
+            return;
+        }
+        timePickView.setOnClickListener(v -> pickTargetTime());
+        timeClearView.setOnClickListener(v -> {
+            targetMillis = 0;
+            renderTimeFilter();
+            applyFilter(searchEt.getText().toString());
+        });
+    }
+
+    private void pickTargetTime() {
+        Calendar now = Calendar.getInstance();
+        Calendar init = Calendar.getInstance();
+        if (targetMillis > 0) {
+            init.setTimeInMillis(targetMillis);
+        }
+        new DatePickerDialog(this, (view, year, month, dayOfMonth) -> {
+            Calendar picked = Calendar.getInstance();
+            picked.set(year, month, dayOfMonth);
+            new TimePickerDialog(this, (tp, hour, minute) -> {
+                Calendar finalTime = Calendar.getInstance();
+                finalTime.set(year, month, dayOfMonth, hour, minute, 0);
+                finalTime.set(Calendar.MILLISECOND, 0);
+                if (finalTime.getTimeInMillis() < System.currentTimeMillis()) {
+                    Toast.makeText(this, "这个时间已经过了，换一个更晚的", Toast.LENGTH_SHORT).show();
+                    return;
+                }
+                targetMillis = finalTime.getTimeInMillis();
+                // 时间和「今天/明天」类筛选一起用容易互相抵消，选时间时自动回到「全部」
+                filter = FILTER_ALL;
+                paintChips();
+                renderTimeFilter();
+                applyFilter(searchEt.getText().toString());
+            }, init.get(Calendar.HOUR_OF_DAY), init.get(Calendar.MINUTE), true).show();
+        }, init.get(Calendar.YEAR), init.get(Calendar.MONTH), init.get(Calendar.DAY_OF_MONTH)).show();
+    }
+
+    private void renderTimeFilter() {
+        if (timePickView == null) {
+            return;
+        }
+        if (targetMillis <= 0) {
+            timePickView.setText("固定时间走：点这里选出发时间");
+            timePickView.setTextColor(ContextCompat.getColor(this, R.color.text_secondary));
+            timePickView.setBackgroundResource(R.drawable.bg_chip);
+            if (timeClearView != null) {
+                timeClearView.setVisibility(View.GONE);
+            }
+            return;
+        }
+        Calendar c = Calendar.getInstance();
+        c.setTimeInMillis(targetMillis);
+        String text = new SimpleDateFormat("MM-dd HH:mm", Locale.CHINA).format(c.getTime());
+        timePickView.setText("只看 " + text + " 前后 1 小时的车");
+        timePickView.setTextColor(Color.WHITE);
+        timePickView.setBackgroundResource(R.drawable.bg_chip_on);
+        if (timeClearView != null) {
+            timeClearView.setVisibility(View.VISIBLE);
+        }
+    }
+
+    /** 与目标时间的差值（毫秒，绝对值）；解析失败返回 -1 */
+    private long diffToTarget(Trip t) {
+        if (t.getDepartTime() == null) {
+            return -1;
+        }
+        try {
+            Date d = fullFmt.parse(t.getDepartTime());
+            if (d == null) {
+                return -1;
+            }
+            return Math.abs(d.getTime() - targetMillis);
+        } catch (ParseException e) {
+            return -1;
+        }
+    }
+
     private void paintChips() {
         if (chips == null) {
             return;
@@ -148,6 +240,18 @@ public class MainActivity extends AppCompatActivity {
             chips[i].setTextColor(on
                     ? Color.WHITE
                     : ContextCompat.getColor(this, R.color.text_secondary));
+        }
+    }
+
+    private long diffOf(Trip t, long target) {
+        if (t.getDepartTime() == null) {
+            return Long.MAX_VALUE;
+        }
+        try {
+            Date d = fullFmt.parse(t.getDepartTime());
+            return d == null ? Long.MAX_VALUE : Math.abs(d.getTime() - target);
+        } catch (ParseException e) {
+            return Long.MAX_VALUE;
         }
     }
 
@@ -269,9 +373,19 @@ public class MainActivity extends AppCompatActivity {
                     && !(t.getEndPlace() != null && t.getEndPlace().contains(kw))) {
                 continue;
             }
+            if (targetMillis > 0) {
+                long diff = diffToTarget(t);
+                if (diff < 0 || diff > TIME_WINDOW) {
+                    continue;
+                }
+            }
             if (matchFilter(t)) {
                 out.add(t);
             }
+        }
+        if (targetMillis > 0) {
+            final long target = targetMillis;
+            out.sort((a, b) -> Long.compare(diffOf(a, target), diffOf(b, target)));
         }
         adapter.setData(out);
 
@@ -283,6 +397,10 @@ public class MainActivity extends AppCompatActivity {
             return;
         }
         emptyView.setVisibility(View.VISIBLE);
+        if (targetMillis > 0) {
+            emptyView.setText("这个时间前后 1 小时没有车\n换个时间，或者自己按这个时间发一条");
+            return;
+        }
         if (!kw.isEmpty()) {
             emptyView.setText("没有匹配的行程\n换个关键词，或下拉刷新试试");
         } else if (filter != FILTER_ALL) {

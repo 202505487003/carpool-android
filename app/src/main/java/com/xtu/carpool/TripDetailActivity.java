@@ -1,12 +1,16 @@
 package com.xtu.carpool;
 
+import android.app.AlertDialog;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Bundle;
 import android.view.View;
+import android.text.InputType;
 import android.widget.Button;
+import android.widget.EditText;
+import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -41,6 +45,9 @@ public class TripDetailActivity extends AppCompatActivity {
     private TextView tvStatus;
     private TextView tvFullTip;
     private Button btnJoin;
+    private Button btnRate;
+    private TextView tvOwner;
+    private TextView tvCar;
     private Trip trip;
 
     @Override
@@ -60,6 +67,11 @@ public class TripDetailActivity extends AppCompatActivity {
         Button btnCall = findViewById(R.id.btn_call);
         Button btnShare = findViewById(R.id.btn_share);
         btnJoin = findViewById(R.id.btn_join);
+        btnRate = findViewById(R.id.btn_rate);
+        tvOwner = findViewById(R.id.tv_owner);
+        tvCar = findViewById(R.id.tv_car);
+        Button btnSms = findViewById(R.id.btn_sms);
+        Button btnSos = findViewById(R.id.btn_sos);
 
         int tripId = getIntent().getIntExtra("tripId", -1);
         loadDetail(tripId);
@@ -68,6 +80,9 @@ public class TripDetailActivity extends AppCompatActivity {
         btnCall.setOnClickListener(v -> callOwner());
         btnShare.setOnClickListener(v -> shareTrip());
         btnJoin.setOnClickListener(v -> applyJoin());
+        btnSms.setOnClickListener(v -> sendSosMessage());
+        btnSos.setOnClickListener(v -> callPolice());
+        btnRate.setOnClickListener(v -> openRate());
     }
 
 
@@ -128,6 +143,146 @@ public class TripDetailActivity extends AppCompatActivity {
                 }
             }
         });
+    }
+
+
+    /** 车主认证 / 车辆 / 信用分 / 我是否成行、是否已评价 */
+    private void loadExtra() {
+        if (trip == null) {
+            return;
+        }
+        int userId = SpUtil.getUserId(this);
+        HttpUtil.get("/api/trip/extra?tripId=" + trip.getTripId() + "&userId=" + userId,
+                new Callback() {
+                    @Override
+                    public void onFailure(Call call, IOException e) {
+                        // 附加信息失败不影响主信息展示
+                    }
+
+                    @Override
+                    public void onResponse(Call call, Response response) throws IOException {
+                        String resp = response.body().string();
+                        try {
+                            JSONObject json = new JSONObject(resp);
+                            JSONObject data = json.optJSONObject("data");
+                            if (json.optInt("code", -1) != 200 || data == null) {
+                                return;
+                            }
+                            String stuId = data.optString("ownerStuId");
+                            String carInfo = data.optString("carInfo");
+                            double avg = data.optDouble("creditAvg", 0);
+                            int count = data.optInt("creditCount", 0);
+                            boolean joined = data.optBoolean("joined", false);
+                            boolean reviewed = data.optBoolean("reviewed", false);
+
+                            String ownerText;
+                            if (stuId.isEmpty()) {
+                                ownerText = "未查到认证信息";
+                            } else {
+                                ownerText = "湘大 " + maskStuId(stuId) + " · 校内已认证";
+                            }
+                            if (count > 0) {
+                                ownerText = ownerText + " · 信用 " + avg + " 分（" + count + " 条评价）";
+                            } else {
+                                ownerText = ownerText + " · 暂无评价";
+                            }
+                            final String ownerFinal = ownerText;
+                            final String carFinal = carInfo == null || carInfo.isEmpty()
+                                    ? "车主未登记车辆信息" : carInfo;
+                            final boolean showRate = joined && !reviewed;
+
+                            runOnUiThread(() -> {
+                                tvOwner.setText(ownerFinal);
+                                tvCar.setText(carFinal);
+                                btnRate.setVisibility(showRate ? View.VISIBLE : View.GONE);
+                            });
+                        } catch (JSONException ignored) {
+                        }
+                    }
+                });
+    }
+
+    /** 学号脱敏：202505487003 -> 2025***7003 */
+    private String maskStuId(String stuId) {
+        if (stuId == null || stuId.length() < 8) {
+            return stuId == null ? "" : stuId;
+        }
+        return stuId.substring(0, 4) + "***" + stuId.substring(stuId.length() - 4);
+    }
+
+    /** 短信报平安：没设紧急联系人先让填一个 */
+    private void sendSosMessage() {
+        if (trip == null) {
+            return;
+        }
+        String phone = SpUtil.getEmergencyPhone(this);
+        if (phone == null || phone.trim().isEmpty()) {
+            askEmergencyPhone();
+            return;
+        }
+        String text = "我在用「湘大同行」拼车：" + trip.getStartPlace() + " → " + trip.getEndPlace()
+                + "，出发 " + trip.getDepartTime() + "，车牌/车主：" + trip.getContact()
+                + "。到了我会再发一条。";
+        Intent sms = new Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:" + phone.trim()));
+        sms.putExtra("sms_body", text);
+        try {
+            startActivity(sms);
+        } catch (Exception e) {
+            Toast.makeText(this, "没有可用的短信应用", Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    /** 填写紧急联系人并保存到本地 */
+    private void askEmergencyPhone() {
+        EditText input = new EditText(this);
+        input.setInputType(InputType.TYPE_CLASS_PHONE);
+        input.setHint("紧急联系人手机号");
+        LinearLayout box = new LinearLayout(this);
+        box.setPadding(48, 16, 48, 0);
+        box.addView(input);
+
+        new AlertDialog.Builder(this)
+                .setTitle("设置紧急联系人")
+                .setView(box)
+                .setNegativeButton("取消", null)
+                .setPositiveButton("保存并发送", (dialog, which) -> {
+                    String phone = input.getText().toString().trim();
+                    if (phone.length() < 7) {
+                        Toast.makeText(this, "号码看起来不对，请重新填写", Toast.LENGTH_SHORT).show();
+                        return;
+                    }
+                    SpUtil.saveEmergencyPhone(this, phone);
+                    sendSosMessage();
+                })
+                .show();
+    }
+
+    /** 一键报警：只唤起拨号盘，不会直接拨出，避免误触 */
+    private void callPolice() {
+        new AlertDialog.Builder(this)
+                .setTitle("一键报警")
+                .setMessage("将打开拨号盘拨打 110。校园内建议同时联系学校保卫处；本平台只做信息撮合，不参与运输。")
+                .setNegativeButton("取消", null)
+                .setPositiveButton("拨打 110", (dialog, which) -> {
+                    try {
+                        startActivity(new Intent(Intent.ACTION_DIAL, Uri.parse("tel:110")));
+                    } catch (Exception e) {
+                        Toast.makeText(this, "没有可用的拨号应用", Toast.LENGTH_SHORT).show();
+                    }
+                })
+                .show();
+    }
+
+    /** 打开评价页，评车主 */
+    private void openRate() {
+        if (trip == null) {
+            return;
+        }
+        Intent intent = new Intent(this, RateActivity.class);
+        intent.putExtra("tripId", trip.getTripId());
+        intent.putExtra("toUserId", trip.getUserId());
+        intent.putExtra("toName", "车主（" + trip.getContact() + "）");
+        startActivity(intent);
     }
 
     private void copyContact() {
@@ -214,6 +369,7 @@ public class TripDetailActivity extends AppCompatActivity {
                                     : "我要拼车（还剩 " + seats + " 个位）");
                             btnJoin.setBackgroundTintList(android.content.res.ColorStateList.valueOf(
                                     getColor(waiting ? R.color.accent : R.color.primary)));
+                            loadExtra();
                         });
                     } else {
                         String msg = json.optString("msg");

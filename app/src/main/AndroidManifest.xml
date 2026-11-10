@@ -43,6 +43,11 @@
             android:name=".MineActivity"
             android:exported="false" />
 
+        <!-- 信用评价：1~5 星 + 标签 + 文字 -->
+        <activity
+            android:name=".RateActivity"
+            android:exported="false" />
+
         <!-- 拼车申请：车主同意 / 拒绝 / 移除，候补自动递补 -->
         <activity
             android:name=".BookingActivity"

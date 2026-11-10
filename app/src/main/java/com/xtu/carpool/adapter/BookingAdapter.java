@@ -26,9 +26,14 @@ public class BookingAdapter extends RecyclerView.Adapter<BookingAdapter.Holder> 
         void onHandle(Booking booking, String action);
     }
 
+    public interface OnRateListener {
+        void onRate(Booking booking);
+    }
+
     private final Context context;
     private final List<Booking> data = new ArrayList<>();
     private OnHandleListener listener;
+    private OnRateListener rateListener;
 
     public BookingAdapter(Context context) {
         this.context = context;
@@ -44,6 +49,10 @@ public class BookingAdapter extends RecyclerView.Adapter<BookingAdapter.Holder> 
 
     public void setOnHandleListener(OnHandleListener listener) {
         this.listener = listener;
+    }
+
+    public void setOnRateListener(OnRateListener listener) {
+        this.rateListener = listener;
     }
 
     @NonNull
@@ -66,6 +75,12 @@ public class BookingAdapter extends RecyclerView.Adapter<BookingAdapter.Holder> 
         holder.btnAccept.setVisibility(pending ? View.VISIBLE : View.GONE);
         holder.btnReject.setVisibility(pending ? View.VISIBLE : View.GONE);
         holder.btnRemove.setVisibility(accepted ? View.VISIBLE : View.GONE);
+        holder.btnRate.setVisibility(accepted ? View.VISIBLE : View.GONE);
+        holder.btnRate.setOnClickListener(v -> {
+            if (rateListener != null) {
+                rateListener.onRate(b);
+            }
+        });
 
         holder.btnAccept.setOnClickListener(v -> {
             if (listener != null) {
@@ -96,6 +111,7 @@ public class BookingAdapter extends RecyclerView.Adapter<BookingAdapter.Holder> 
         Button btnAccept;
         Button btnReject;
         Button btnRemove;
+        Button btnRate;
 
         Holder(@NonNull View v) {
             super(v);
@@ -105,6 +121,7 @@ public class BookingAdapter extends RecyclerView.Adapter<BookingAdapter.Holder> 
             btnAccept = v.findViewById(R.id.btn_b_accept);
             btnReject = v.findViewById(R.id.btn_b_reject);
             btnRemove = v.findViewById(R.id.btn_b_remove);
+            btnRate = v.findViewById(R.id.btn_b_rate);
         }
     }
 }

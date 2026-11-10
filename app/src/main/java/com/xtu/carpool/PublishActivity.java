@@ -51,7 +51,10 @@ public class PublishActivity extends AppCompatActivity {
     private EditText seatEt;
     private EditText contactEt;
     private EditText remarkEt;
+    private EditText carEt;
     private String departTime = "";
+    /** 是否已经查过信用分，防止低信用账号无限发布 */
+    private boolean creditChecked = false;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -64,6 +67,7 @@ public class PublishActivity extends AppCompatActivity {
         seatEt = findViewById(R.id.et_seat);
         contactEt = findViewById(R.id.et_contact);
         remarkEt = findViewById(R.id.et_remark);
+        carEt = findViewById(R.id.et_car);
         Button btnPickTime = findViewById(R.id.btn_pick_time);
         Button btnSubmit = findViewById(R.id.btn_submit);
 
@@ -144,11 +148,55 @@ public class PublishActivity extends AppCompatActivity {
     }
 
     private void onSubmit() {
+        // 先查一次自己的信用分：低于 3 分且已有 3 条以上评价，就不让发
+        if (!creditChecked) {
+            creditChecked = true;
+            int me = SpUtil.getUserId(this);
+            HttpUtil.get("/api/review/credit?userId=" + me, new Callback() {
+                @Override
+                public void onFailure(Call call, IOException e) {
+                    runOnUiThread(PublishActivity.this::onSubmit);
+                }
+
+                @Override
+                public void onResponse(Call call, Response response) throws IOException {
+                    String resp = response.body().string();
+                    double avg = 0;
+                    int count = 0;
+                    try {
+                        JSONObject json = new JSONObject(resp);
+                        JSONObject data = json.optJSONObject("data");
+                        if (data != null) {
+                            avg = data.optDouble("avg", 0);
+                            count = data.optInt("count", 0);
+                        }
+                    } catch (JSONException ignored) {
+                    }
+                    final double avgFinal = avg;
+                    final int countFinal = count;
+                    runOnUiThread(() -> {
+                        if (countFinal >= 3 && avgFinal < 3.0) {
+                            new androidx.appcompat.app.AlertDialog.Builder(PublishActivity.this)
+                                    .setTitle("暂时不能发布")
+                                    .setMessage("你的信用分是 " + avgFinal + " 分（共 " + countFinal
+                                            + " 条评价），低于 3 分。先跟拼友把行程跑好，信用分回升后即可恢复发布。")
+                                    .setPositiveButton("知道了", null)
+                                    .show();
+                            return;
+                        }
+                        PublishActivity.this.onSubmit();
+                    });
+                }
+            });
+            return;
+        }
+
         String startPlace = actvStart.getText().toString().trim();
         String endPlace = actvEnd.getText().toString().trim();
         String seatStr = seatEt.getText().toString().trim();
         String contact = contactEt.getText().toString().trim();
         String remark = remarkEt.getText().toString().trim();
+        String carInfo = carEt == null ? "" : carEt.getText().toString().trim();
 
         if (TextUtils.isEmpty(startPlace)) {
             Toast.makeText(this, "请选择或填写出发地", Toast.LENGTH_SHORT).show();
@@ -196,6 +244,7 @@ public class PublishActivity extends AppCompatActivity {
             body.put("seatLeft", seatLeft);
             body.put("contact", contact);
             body.put("remark", remark);
+            body.put("carInfo", carInfo);
         } catch (JSONException ignored) {
         }
 

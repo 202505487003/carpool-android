@@ -102,7 +102,7 @@ public class HttpUtil {
             });
             return;
         }
-        if (url.startsWith("/api/trip/")) {
+        if (url.startsWith("/api/trip/") && !url.startsWith("/api/trip/extra")) {
             final String tripId = url.substring("/api/trip/".length());
             runCloud(callback, new CloudTask() {
                 @Override
@@ -127,6 +127,27 @@ public class HttpUtil {
                     String body = cloudGet("/booking?tripId=in.(" + ids
                             + ")&status=neq.cancelled&order=bookingId.asc");
                     return ok(parseArr(body));
+                }
+            });
+            return;
+        }
+        if (url.startsWith("/api/trip/extra")) {
+            final String tripId = afterKey(url, "tripId=");
+            final String userId = afterKey(url, "userId=");
+            runCloud(callback, new CloudTask() {
+                @Override
+                public String run() throws IOException {
+                    return ok(extraOf(tripId, userId));
+                }
+            });
+            return;
+        }
+        if (url.startsWith("/api/review/credit")) {
+            final String userId = afterKey(url, "userId=");
+            runCloud(callback, new CloudTask() {
+                @Override
+                public String run() throws IOException {
+                    return ok(creditOf(userId));
                 }
             });
             return;
@@ -168,6 +189,10 @@ public class HttpUtil {
         }
         if ("/api/booking/handle".equals(url)) {
             runCloud(callback, handleTask(json));
+            return;
+        }
+        if ("/api/review/submit".equals(url)) {
+            runCloud(callback, reviewTask(json));
             return;
         }
         runCloud(callback, new CloudTask() {
@@ -249,6 +274,7 @@ public class HttpUtil {
                 put(row, "seatLeft", in.optInt("seatLeft", 1));
                 put(row, "contact", in.optString("contact"));
                 put(row, "remark", in.optString("remark"));
+                put(row, "carInfo", in.optString("carInfo"));
                 put(row, "status", "normal");
 
                 Response resp = cloudWrite("POST", "/trip", row.toString());
@@ -412,6 +438,103 @@ public class HttpUtil {
                 return setBookingStatus(bookingId, "accepted", null);
             }
         };
+    }
+
+    /** 提交评价：1~5 星 + 标签 + 文字 */
+    private static CloudTask reviewTask(final String json) {
+        return new CloudTask() {
+            @Override
+            public String run() throws IOException {
+                JSONObject in = parseObj(json);
+                int tripId = in.optInt("tripId", -1);
+                int fromUserId = in.optInt("fromUserId", -1);
+                int toUserId = in.optInt("toUserId", -1);
+                int score = in.optInt("score", 5);
+                if (tripId <= 0 || fromUserId <= 0 || toUserId <= 0) {
+                    return fail(400, "评价信息不完整");
+                }
+                if (score < 1 || score > 5) {
+                    score = 5;
+                }
+                // 同一趟、同一个人只能评一次
+                JSONArray exists = parseArr(cloudGet("/review?tripId=eq." + tripId
+                        + "&fromUserId=eq." + fromUserId + "&select=reviewId"));
+                if (exists.length() > 0) {
+                    return fail(400, "这趟你已经评价过了");
+                }
+                JSONObject row = new JSONObject();
+                put(row, "tripId", tripId);
+                put(row, "fromUserId", fromUserId);
+                put(row, "toUserId", toUserId);
+                put(row, "score", score);
+                put(row, "tags", in.optString("tags"));
+                put(row, "content", in.optString("content"));
+
+                Response resp = cloudWrite("POST", "/review", row.toString());
+                String body = readBody(resp);
+                if (resp.code() >= 400) {
+                    return fail(400, "评价提交失败：" + brief(body));
+                }
+                return ok(null);
+            }
+        };
+    }
+
+    /** 详情页附加信息：车主学号、车辆、信用分、我是否成行/已评价 */
+    private static JSONObject extraOf(String tripId, String userId) throws IOException {
+        JSONObject out = new JSONObject();
+        JSONArray trips = parseArr(cloudGet("/trip?tripId=eq." + tripId));
+        JSONObject trip = trips.length() == 0 ? null : trips.optJSONObject(0);
+        int ownerId = trip == null ? -1 : trip.optInt("userId", -1);
+
+        String stuId = "";
+        if (ownerId > 0) {
+            JSONArray users = parseArr(cloudGet("/appuser?userId=eq." + ownerId + "&select=stuId"));
+            if (users.length() > 0) {
+                JSONObject u = users.optJSONObject(0);
+                stuId = u == null ? "" : u.optString("stuId");
+            }
+        }
+        put(out, "ownerUserId", ownerId);
+        put(out, "ownerStuId", stuId);
+        put(out, "carInfo", trip == null ? "" : trip.optString("carInfo"));
+
+        JSONObject credit = creditOf(String.valueOf(ownerId));
+        put(out, "creditAvg", credit.optDouble("avg", 0));
+        put(out, "creditCount", credit.optInt("count", 0));
+
+        boolean joined = false;
+        boolean reviewed = false;
+        if (ownerId > 0) {
+            JSONArray joinedRows = parseArr(cloudGet("/booking?tripId=eq." + tripId
+                    + "&userId=eq." + userId + "&status=eq.accepted&select=bookingId"));
+            joined = joinedRows.length() > 0;
+            JSONArray reviewedRows = parseArr(cloudGet("/review?tripId=eq." + tripId
+                    + "&fromUserId=eq." + userId + "&select=reviewId"));
+            reviewed = reviewedRows.length() > 0;
+        }
+        put(out, "joined", joined);
+        put(out, "reviewed", reviewed);
+        return out;
+    }
+
+    /** 平均分与评价条数（保留 1 位小数） */
+    private static JSONObject creditOf(String userId) throws IOException {
+        JSONObject out = new JSONObject();
+        int n = 0;
+        double sum = 0;
+        if (userId != null && !userId.isEmpty() && !"-1".equals(userId)) {
+            JSONArray rows = parseArr(cloudGet("/review?toUserId=eq." + userId + "&select=score"));
+            n = rows.length();
+            for (int i = 0; i < n; i++) {
+                JSONObject r = rows.optJSONObject(i);
+                sum += r == null ? 0 : r.optInt("score", 0);
+            }
+        }
+        double avg = n == 0 ? 0 : sum / n;
+        put(out, "avg", Math.round(avg * 10) / 10.0);
+        put(out, "count", n);
+        return out;
     }
 
     // ---------------------------------------------------------------- 拼车辅助

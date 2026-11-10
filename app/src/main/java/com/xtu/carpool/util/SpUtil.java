@@ -18,6 +18,7 @@ public class SpUtil {
     private static final String KEY_RECENT = "recent_routes";
     private static final String KEY_LAST_PHONE = "last_phone";
     private static final String KEY_LAST_STU = "last_stu";
+    private static final String KEY_EMERGENCY = "emergency_phone";
     private static final String ITEM_SPLIT = ";;";
     private static final String FIELD_SPLIT = "|";
     private static final int MAX_RECENT = 3;
@@ -50,6 +51,15 @@ public class SpUtil {
 
     public static String getLastPhone(Context context) {
         return sp(context).getString(KEY_LAST_PHONE, "");
+    }
+
+    /** 紧急联系人：详情页「短信报平安」用 */
+    public static void saveEmergencyPhone(Context context, String phone) {
+        sp(context).edit().putString(KEY_EMERGENCY, phone == null ? "" : phone).apply();
+    }
+
+    public static String getEmergencyPhone(Context context) {
+        return sp(context).getString(KEY_EMERGENCY, "");
     }
 
     public static String getLastStuId(Context context) {
