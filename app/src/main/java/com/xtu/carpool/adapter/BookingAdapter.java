@@ -18,7 +18,7 @@ import java.util.List;
 
 /**
  * 拼车申请列表：
- * pending / waiting 显示「同意 / 拒绝」；accepted 显示「移除」；其余只显示状态。
+ * pending 显示「同意 / 拒绝」；accepted 显示「移除」；其余只显示状态。
  */
 public class BookingAdapter extends RecyclerView.Adapter<BookingAdapter.Holder> {
 
@@ -70,7 +70,7 @@ public class BookingAdapter extends RecyclerView.Adapter<BookingAdapter.Holder> 
                 ? "未填写" : b.getContact()));
         holder.tvStatus.setText(b.statusText());
 
-        boolean pending = "pending".equals(b.getStatus()) || "waiting".equals(b.getStatus());
+        boolean pending = "pending".equals(b.getStatus());
         boolean accepted = "accepted".equals(b.getStatus());
         holder.btnAccept.setVisibility(pending ? View.VISIBLE : View.GONE);
         holder.btnReject.setVisibility(pending ? View.VISIBLE : View.GONE);

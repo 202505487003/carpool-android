@@ -133,8 +133,7 @@ public class MainActivity extends AppCompatActivity {
         chips = new TextView[]{
                 findViewById(R.id.chip_all),
                 findViewById(R.id.chip_today),
-                findViewById(R.id.chip_tomorrow),
-                findViewById(R.id.chip_avail)
+                findViewById(R.id.chip_tomorrow)
         };
         for (int i = 0; i < chips.length; i++) {
             final int target = i;
@@ -321,6 +320,13 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
+    /** 这趟是不是已经满了：状态 full 或座位数 <= 0 都算 */
+    private boolean isFull(Trip t) {
+        return "full".equals(t.getStatus())
+                || t.getSeatLeft() == null
+                || t.getSeatLeft() <= 0;
+    }
+
     private String dateOf(Trip t) {
         if (t.getDepartTime() == null) {
             return "";
@@ -363,6 +369,7 @@ public class MainActivity extends AppCompatActivity {
         String kw = keyword == null ? "" : keyword.trim();
         List<Trip> out = new ArrayList<>();
         int expired = 0;
+        int fullHidden = 0;
         for (Trip t : allTrips) {
             if (!isUpcoming(t)) {
                 expired++;
@@ -371,6 +378,11 @@ public class MainActivity extends AppCompatActivity {
             if (!kw.isEmpty()
                     && !(t.getStartPlace() != null && t.getStartPlace().contains(kw))
                     && !(t.getEndPlace() != null && t.getEndPlace().contains(kw))) {
+                continue;
+            }
+            // 满员（或座位填成 0）的行程首页直接不显示，不用乘客再去猜
+            if (isFull(t)) {
+                fullHidden++;
                 continue;
             }
             if (targetMillis > 0) {
@@ -405,6 +417,8 @@ public class MainActivity extends AppCompatActivity {
             emptyView.setText("没有匹配的行程\n换个关键词，或下拉刷新试试");
         } else if (filter != FILTER_ALL) {
             emptyView.setText("这个筛选下没有行程\n点「全部」看看别的，或下拉刷新");
+        } else if (fullHidden > 0) {
+            emptyView.setText("这些车都满员了，暂时没位置\n下拉刷新看看，或自己发一条");
         } else if (expired > 0) {
             emptyView.setText("列表里的行程都已经出发了\n下拉刷新试试，或自己发一条");
         } else {

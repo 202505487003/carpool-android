@@ -130,12 +130,12 @@
                 android:textColor="#FFFFFF" />
         </LinearLayout>
 
-        <!-- 剩余座位 -->
+        <!-- 仍需同行人数 -->
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="16dp"
-            android:text="剩余座位"
+            android:text="仍需同行人数"
             android:textColor="#333333"
             android:textSize="14sp" />
 
@@ -145,32 +145,11 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="6dp"
             android:background="@drawable/bg_edit"
-            android:hint="可提供的剩余座位数量"
+            android:hint="这一趟还能带几个人同行"
             android:inputType="number"
             android:maxLines="1"
             android:padding="14dp"
             android:textSize="16sp" />
-
-        <!-- 车辆信息（选填）：填了详情页会显示，坐的人心里踏实 -->
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="18dp"
-            android:text="车辆信息（选填，如：白色大众 湘A·1234）"
-            android:textColor="#333333"
-            android:textSize="14sp" />
-
-        <EditText
-            android:id="@+id/et_car"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="6dp"
-            android:background="@drawable/bg_edit"
-            android:hint="不填也行，填了乘客更放心"
-            android:inputType="text"
-            android:padding="12dp"
-            android:singleLine="true"
-            android:textSize="14sp" />
 
         <!-- 备注（可选） -->
         <TextView

@@ -64,7 +64,7 @@
         android:singleLine="true"
         android:textSize="14sp" />
 
-    <!-- 筛选条：全部 / 今天 / 明天 / 有空位 -->
+    <!-- 筛选条：全部 / 今天 / 明天 -->
     <HorizontalScrollView
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
@@ -116,18 +116,7 @@
                 android:textColor="#475569"
                 android:textSize="13sp" />
 
-            <TextView
-                android:id="@+id/chip_avail"
-                android:layout_width="wrap_content"
-                android:layout_height="32dp"
-                android:layout_marginStart="8dp"
-                android:background="@drawable/bg_chip"
-                android:gravity="center"
-                android:paddingLeft="14dp"
-                android:paddingRight="14dp"
-                android:text="还有空位"
-                android:textColor="#475569"
-                android:textSize="13sp" />
+
         </LinearLayout>
     </HorizontalScrollView>
 

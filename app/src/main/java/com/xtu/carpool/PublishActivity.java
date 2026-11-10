@@ -51,7 +51,6 @@ public class PublishActivity extends AppCompatActivity {
     private EditText seatEt;
     private EditText contactEt;
     private EditText remarkEt;
-    private EditText carEt;
     private String departTime = "";
     /** 是否已经查过信用分，防止低信用账号无限发布 */
     private boolean creditChecked = false;
@@ -67,7 +66,6 @@ public class PublishActivity extends AppCompatActivity {
         seatEt = findViewById(R.id.et_seat);
         contactEt = findViewById(R.id.et_contact);
         remarkEt = findViewById(R.id.et_remark);
-        carEt = findViewById(R.id.et_car);
         Button btnPickTime = findViewById(R.id.btn_pick_time);
         Button btnSubmit = findViewById(R.id.btn_submit);
 
@@ -196,7 +194,6 @@ public class PublishActivity extends AppCompatActivity {
         String seatStr = seatEt.getText().toString().trim();
         String contact = contactEt.getText().toString().trim();
         String remark = remarkEt.getText().toString().trim();
-        String carInfo = carEt == null ? "" : carEt.getText().toString().trim();
 
         if (TextUtils.isEmpty(startPlace)) {
             Toast.makeText(this, "请选择或填写出发地", Toast.LENGTH_SHORT).show();
@@ -223,11 +220,11 @@ public class PublishActivity extends AppCompatActivity {
         try {
             seatLeft = Integer.parseInt(seatStr);
         } catch (NumberFormatException e) {
-            Toast.makeText(this, "剩余座位必须填写数字", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, "仍需同行人数必须填写数字", Toast.LENGTH_SHORT).show();
             return;
         }
         if (seatLeft <= 0) {
-            Toast.makeText(this, "剩余座位必须大于0", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, "仍需同行人数必须大于 0", Toast.LENGTH_SHORT).show();
             return;
         }
         if (TextUtils.isEmpty(contact)) {
@@ -244,7 +241,6 @@ public class PublishActivity extends AppCompatActivity {
             body.put("seatLeft", seatLeft);
             body.put("contact", contact);
             body.put("remark", remark);
-            body.put("carInfo", carInfo);
         } catch (JSONException ignored) {
         }
 

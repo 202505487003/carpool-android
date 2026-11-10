@@ -3,8 +3,8 @@ package com.xtu.carpool.model;
 import org.json.JSONObject;
 
 /**
- * 拼车申请 / 候补记录，对应云端 booking 表。
- * status：pending 待确认 / waiting 候补中 / accepted 已同意 / rejected 已拒绝 / cancelled 已取消
+ * 拼车申请记录，对应云端 booking 表。
+ * status：pending 待确认 / accepted 已同意 / rejected 已拒绝 / cancelled 已拒绝或已移除
  */
 public class Booking {
 
@@ -35,7 +35,7 @@ public class Booking {
         }
         switch (status) {
             case "waiting":
-                return "候补中";
+                return "待确认";
             case "accepted":
                 return "已同意";
             case "rejected":

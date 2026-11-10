@@ -87,7 +87,7 @@ public class TripAdapter extends RecyclerView.Adapter<TripAdapter.Holder> {
 
         holder.tvRoute.setText(trip.getStartPlace() + " → " + trip.getEndPlace());
         holder.tvTime.setText("出发时间：" + trip.getDepartTime());
-        holder.tvSeat.setText("剩余座位：" + trip.getSeatLeft());
+        holder.tvSeat.setText("仍需同行人数：" + trip.getSeatLeft());
 
         // 倒计时标签：离出发越近颜色越醒目
         String left = trip.getCountdownText();

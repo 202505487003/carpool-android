@@ -93,7 +93,7 @@
             <TextView
                 android:layout_width="100dp"
                 android:layout_height="wrap_content"
-                android:text="剩余座位"
+                android:text="仍需同行人数"
                 android:textColor="#999999"
                 android:textSize="15sp" />
 
@@ -182,7 +182,7 @@
             <TextView
                 android:layout_width="100dp"
                 android:layout_height="wrap_content"
-                android:text="车主"
+                android:text="发起人"
                 android:textColor="#999999"
                 android:textSize="15sp" />
 
@@ -195,29 +195,7 @@
                 android:textSize="15sp" />
         </LinearLayout>
 
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="14dp"
-            android:orientation="horizontal">
-
-            <TextView
-                android:layout_width="100dp"
-                android:layout_height="wrap_content"
-                android:text="车辆"
-                android:textColor="#999999"
-                android:textSize="15sp" />
-
-            <TextView
-                android:id="@+id/tv_car"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:textColor="#333333"
-                android:textSize="15sp" />
-        </LinearLayout>
-
-        <!-- 乘客入口：有空位就申请，满了就排队候补 -->
+        <!-- 乘客入口：有空位才能申请，满了锁掉 -->
         <Button
             android:id="@+id/btn_join"
             android:layout_width="match_parent"
@@ -236,7 +214,7 @@
             android:layout_marginTop="20dp"
             android:background="#FFF7E6"
             android:padding="10dp"
-            android:text="这趟已满员。可以先用下方电话联系车主，问问有没有人退出、能不能候补。"
+            android:text="这趟已满员，暂时不能再申请。可以先用下方电话联系发起人问问情况。"
             android:textColor="#B45309"
             android:textSize="13sp"
             android:visibility="gone" />
@@ -247,7 +225,7 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="24dp"
             android:backgroundTint="@color/accent"
-            android:text="评价车主"
+            android:text="评价发起人"
             android:textColor="#FFFFFF"
             android:textSize="16sp"
             android:visibility="gone" />
@@ -297,21 +275,9 @@
             android:orientation="horizontal">
 
             <Button
-                android:id="@+id/btn_sms"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:backgroundTint="#607D8B"
-                android:text="短信报平安"
-                android:textColor="#FFFFFF"
-                android:textSize="15sp" />
-
-            <Button
                 android:id="@+id/btn_sos"
-                android:layout_width="0dp"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="10dp"
-                android:layout_weight="1"
                 android:backgroundTint="@color/urgency"
                 android:text="一键报警"
                 android:textColor="#FFFFFF"

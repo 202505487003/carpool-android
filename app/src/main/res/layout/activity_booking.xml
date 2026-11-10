@@ -40,7 +40,7 @@
         android:paddingTop="10dp"
         android:paddingRight="16dp"
         android:paddingBottom="10dp"
-        android:text="同意＝占掉一个座位；移除＝把人放下来，候补第一位自动补上"
+        android:text="同意＝占掉一个座位，还需同行人数减 1；移除＝把人放下来，座位还回去"
         android:textColor="#475569"
         android:textSize="12sp" />
 

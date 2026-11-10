@@ -28,9 +28,9 @@ import okhttp3.Callback;
 import okhttp3.Response;
 
 /**
- * 页面6：拼车申请（车主侧）
- * 列出自己所有行程上的申请与候补，支持同意 / 拒绝 / 移除；
- * 移除一个已同意的乘客会释放座位，并自动把候补第一位补上。
+ * 页面6：拼车申请（发起人侧）
+ * 列出自己所有行程上收到的拼车申请，支持同意 / 拒绝 / 移除；
+ * 同意一个就扣 1 个座位（扣到 0 行程自动满员），移除一个就还 1 个座位。
  */
 public class BookingActivity extends AppCompatActivity {
 
@@ -108,16 +108,14 @@ public class BookingActivity extends AppCompatActivity {
                         list.clear();
                         list.addAll(finalRows);
                         adapter.setData(list);
-                        int waiting = 0;
+
                         int pending = 0;
                         for (Booking b : list) {
-                            if ("waiting".equals(b.getStatus())) {
-                                waiting++;
-                            } else if ("pending".equals(b.getStatus())) {
+                            if ("pending".equals(b.getStatus())) {
                                 pending++;
                             }
                         }
-                        hintView.setText("待确认 " + pending + " · 候补 " + waiting);
+                        hintView.setText("待确认 " + pending + " 条申请");
                         showEmpty(list.isEmpty());
                     });
                 } catch (JSONException e) {
@@ -158,19 +156,14 @@ public class BookingActivity extends AppCompatActivity {
                                 msg, Toast.LENGTH_LONG).show());
                         return;
                     }
-                    JSONObject data = json.optJSONObject("data");
-                    String promoted = data == null ? "" : data.optString("promoted", "");
                     runOnUiThread(() -> {
                         String base;
                         if ("accept".equals(action)) {
-                            base = "已同意，座位已占上";
+                            base = "已同意，座位已占上，还需同行人数已减少";
                         } else if ("reject".equals(action)) {
                             base = "已拒绝这条申请";
                         } else {
-                            base = "已移除该乘客";
-                        }
-                        if (!promoted.isEmpty() && !"null".equals(promoted)) {
-                            base = base + "；候补第一位已自动递补（" + promoted + "）";
+                            base = "已移除该乘客，座位已还回去";
                         }
                         Toast.makeText(BookingActivity.this, base, Toast.LENGTH_LONG).show();
                         load();

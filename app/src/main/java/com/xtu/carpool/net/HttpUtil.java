@@ -274,7 +274,6 @@ public class HttpUtil {
                 put(row, "seatLeft", in.optInt("seatLeft", 1));
                 put(row, "contact", in.optString("contact"));
                 put(row, "remark", in.optString("remark"));
-                put(row, "carInfo", in.optString("carInfo"));
                 put(row, "status", "normal");
 
                 Response resp = cloudWrite("POST", "/trip", row.toString());
@@ -308,7 +307,7 @@ public class HttpUtil {
 
                 JSONObject patch = new JSONObject();
                 put(patch, "status", status);
-                // 标记已满 => 座位清零；取消已满 => 先还 1 个座位，再让候补自动递补
+                // 标记已满 => 座位清零；取消已满 => 先还 1 个座位（没有候补队列要递补）
                 if ("full".equals(status)) {
                     put(patch, "seatLeft", 0);
                 } else if ("normal".equals(status)) {
@@ -324,20 +323,12 @@ public class HttpUtil {
                     return fail(400, "操作失败：" + brief(body));
                 }
 
-                if ("normal".equals(status)) {
-                    String promoted = promoteWaitlist(tripId);
-                    if (promoted != null) {
-                        JSONObject data = new JSONObject();
-                        put(data, "promoted", promoted);
-                        return ok(data);
-                    }
-                }
                 return ok(null);
             }
         };
     }
 
-    /** 乘客提交拼车申请：status = pending（有空位）/ waiting（已满进候补） */
+    /** 乘客提交拼车申请：只允许 pending（满员由服务端直接拒绝，没有候补） */
     private static CloudTask applyTask(final String json) {
         return new CloudTask() {
             @Override
@@ -348,16 +339,22 @@ public class HttpUtil {
                 if (tripId <= 0 || userId <= 0) {
                     return fail(400, "行程或账号信息不完整");
                 }
-                String status = in.optString("status");
-                if (!"pending".equals(status) && !"waiting".equals(status)) {
-                    status = "pending";
+                String status = "pending";
+
+                // 满员就直接挡掉：不再有候补队列
+                JSONObject trip = firstTrip(tripId);
+                if (trip == null) {
+                    return fail(400, "行程不存在或已删除");
+                }
+                if ("full".equals(trip.optString("status")) || trip.optInt("seatLeft", 0) <= 0) {
+                    return fail(400, "这趟已经坐满了，看看别的行程吧");
                 }
 
                 JSONArray exists = parseArr(cloudGet("/booking?tripId=eq." + tripId
                         + "&userId=eq." + userId
-                        + "&status=in.(pending,waiting,accepted)&select=bookingId"));
+                        + "&status=in.(pending,accepted)&select=bookingId"));
                 if (exists.length() > 0) {
-                    return fail(400, "你已经申请过这趟了，等车主处理就行");
+                    return fail(400, "你已经申请过这趟了，等发起人处理就行");
                 }
 
                 JSONObject row = new JSONObject();
@@ -381,7 +378,7 @@ public class HttpUtil {
         };
     }
 
-    /** 车主处理申请：accept 同意占座 / reject 拒绝 / remove 移除已同意的乘客并自动递补 */
+    /** 发起人处理申请：accept 同意占座（座位 -1，减到 0 自动满员）/ reject 拒绝 / remove 移除已同意乘客（座位 +1） */
     private static CloudTask handleTask(final String json) {
         return new CloudTask() {
             @Override
@@ -409,12 +406,10 @@ public class HttpUtil {
                 }
 
                 if ("remove".equals(action)) {
+                    // 移除一位已同意的乘客：只把这一个座位还回去，没有排队的人要递补
                     setBookingStatus(bookingId, "cancelled", null);
                     releaseSeat(tripId);
-                    String promoted = promoteWaitlist(tripId);
-                    JSONObject data = new JSONObject();
-                    put(data, "promoted", promoted == null ? JSONObject.NULL : promoted);
-                    return ok(data);
+                    return ok(null);
                 }
 
                 if (!"accept".equals(action)) {
@@ -480,7 +475,7 @@ public class HttpUtil {
         };
     }
 
-    /** 详情页附加信息：车主学号、车辆、信用分、我是否成行/已评价 */
+    /** 详情页附加信息：发起人学号、信用分、我是否成行/已评价 */
     private static JSONObject extraOf(String tripId, String userId) throws IOException {
         JSONObject out = new JSONObject();
         JSONArray trips = parseArr(cloudGet("/trip?tripId=eq." + tripId));
@@ -497,7 +492,6 @@ public class HttpUtil {
         }
         put(out, "ownerUserId", ownerId);
         put(out, "ownerStuId", stuId);
-        put(out, "carInfo", trip == null ? "" : trip.optString("carInfo"));
 
         JSONObject credit = creditOf(String.valueOf(ownerId));
         put(out, "creditAvg", credit.optDouble("avg", 0));
@@ -570,43 +564,6 @@ public class HttpUtil {
         }
         cloudWrite("PATCH", "/trip?tripId=eq." + tripId, patch.toString());
     }
-
-    /**
-     * 自动递补：取最早一条 waiting 的候补，改成 accepted 并占掉一个座位。
-     * 返回递补者的联系方式，没有候补返回 null。
-     */
-    private static String promoteWaitlist(int tripId) throws IOException {
-        JSONArray arr = parseArr(cloudGet("/booking?tripId=eq." + tripId
-                + "&status=eq.waiting&order=bookingId.asc&limit=1&select=bookingId,contact"));
-        if (arr.length() == 0) {
-            return null;
-        }
-        JSONObject first = arr.optJSONObject(0);
-        if (first == null) {
-            return null;
-        }
-        int bookingId = first.optInt("bookingId", -1);
-
-        JSONObject trip = firstTrip(tripId);
-        if (trip == null) {
-            return null;
-        }
-        int seats = trip.optInt("seatLeft", 0);
-        JSONObject tripPatch = new JSONObject();
-        int left = seats - 1;
-        put(tripPatch, "seatLeft", left < 0 ? 0 : left);
-        if (left <= 0) {
-            put(tripPatch, "status", "full");
-        }
-        cloudWrite("PATCH", "/trip?tripId=eq." + tripId, tripPatch.toString());
-
-        JSONObject patch = new JSONObject();
-        put(patch, "status", "accepted");
-        cloudWrite("PATCH", "/booking?bookingId=eq." + bookingId, patch.toString());
-        return first.optString("contact");
-    }
-
-    // ---------------------------------------------------------------- 底层工具
 
     private static void runCloud(final Callback callback, final CloudTask task) {
         EXEC.execute(new Runnable() {

@@ -47,7 +47,6 @@ public class TripDetailActivity extends AppCompatActivity {
     private Button btnJoin;
     private Button btnRate;
     private TextView tvOwner;
-    private TextView tvCar;
     private Trip trip;
 
     @Override
@@ -69,8 +68,6 @@ public class TripDetailActivity extends AppCompatActivity {
         btnJoin = findViewById(R.id.btn_join);
         btnRate = findViewById(R.id.btn_rate);
         tvOwner = findViewById(R.id.tv_owner);
-        tvCar = findViewById(R.id.tv_car);
-        Button btnSms = findViewById(R.id.btn_sms);
         Button btnSos = findViewById(R.id.btn_sos);
 
         int tripId = getIntent().getIntExtra("tripId", -1);
@@ -80,13 +77,12 @@ public class TripDetailActivity extends AppCompatActivity {
         btnCall.setOnClickListener(v -> callOwner());
         btnShare.setOnClickListener(v -> shareTrip());
         btnJoin.setOnClickListener(v -> applyJoin());
-        btnSms.setOnClickListener(v -> sendSosMessage());
         btnSos.setOnClickListener(v -> callPolice());
         btnRate.setOnClickListener(v -> openRate());
     }
 
 
-    /** 提交拼车申请：有空位走 pending，已满走 waiting 进入候补队列 */
+    /** 提交拼车申请：只有有空位时才发得出去，满员由服务端挡回 */
     private void applyJoin() {
         if (trip == null) {
             return;
@@ -96,10 +92,6 @@ public class TripDetailActivity extends AppCompatActivity {
             Toast.makeText(this, "请先登录", Toast.LENGTH_SHORT).show();
             return;
         }
-        boolean waiting = "full".equals(trip.getStatus())
-                || trip.getSeatLeft() == null
-                || trip.getSeatLeft() <= 0;
-
         JSONObject body = new JSONObject();
         try {
             body.put("tripId", trip.getTripId());
@@ -107,7 +99,7 @@ public class TripDetailActivity extends AppCompatActivity {
             body.put("contact", SpUtil.getLastPhone(this));
             body.put("tripInfo", trip.getStartPlace() + " → " + trip.getEndPlace()
                     + "  " + trip.getDepartTime());
-            body.put("status", waiting ? "waiting" : "pending");
+            body.put("status", "pending");
         } catch (JSONException ignored) {
         }
 
@@ -131,11 +123,9 @@ public class TripDetailActivity extends AppCompatActivity {
                     }
                     runOnUiThread(() -> {
                         btnJoin.setEnabled(false);
-                        btnJoin.setText(waiting ? "已排队候补，耐心等一等" : "已申请，等车主确认");
+                        btnJoin.setText("已申请，等发起人确认");
                         Toast.makeText(TripDetailActivity.this,
-                                waiting ? "已进入候补队列，有人退出会优先补给你"
-                                        : "申请已提交，车主确认后即可成行",
-                                Toast.LENGTH_LONG).show();
+                                "申请已提交，发起人确认后即可成行", Toast.LENGTH_LONG).show();
                     });
                 } catch (JSONException e) {
                     runOnUiThread(() -> Toast.makeText(TripDetailActivity.this,
@@ -146,7 +136,7 @@ public class TripDetailActivity extends AppCompatActivity {
     }
 
 
-    /** 车主认证 / 车辆 / 信用分 / 我是否成行、是否已评价 */
+    /** 发起人认证 / 信用分 / 我是否成行、是否已评价 */
     private void loadExtra() {
         if (trip == null) {
             return;
@@ -169,7 +159,6 @@ public class TripDetailActivity extends AppCompatActivity {
                                 return;
                             }
                             String stuId = data.optString("ownerStuId");
-                            String carInfo = data.optString("carInfo");
                             double avg = data.optDouble("creditAvg", 0);
                             int count = data.optInt("creditCount", 0);
                             boolean joined = data.optBoolean("joined", false);
@@ -187,13 +176,10 @@ public class TripDetailActivity extends AppCompatActivity {
                                 ownerText = ownerText + " · 暂无评价";
                             }
                             final String ownerFinal = ownerText;
-                            final String carFinal = carInfo == null || carInfo.isEmpty()
-                                    ? "车主未登记车辆信息" : carInfo;
                             final boolean showRate = joined && !reviewed;
 
                             runOnUiThread(() -> {
                                 tvOwner.setText(ownerFinal);
-                                tvCar.setText(carFinal);
                                 btnRate.setVisibility(showRate ? View.VISIBLE : View.GONE);
                             });
                         } catch (JSONException ignored) {
@@ -208,53 +194,6 @@ public class TripDetailActivity extends AppCompatActivity {
             return stuId == null ? "" : stuId;
         }
         return stuId.substring(0, 4) + "***" + stuId.substring(stuId.length() - 4);
-    }
-
-    /** 短信报平安：没设紧急联系人先让填一个 */
-    private void sendSosMessage() {
-        if (trip == null) {
-            return;
-        }
-        String phone = SpUtil.getEmergencyPhone(this);
-        if (phone == null || phone.trim().isEmpty()) {
-            askEmergencyPhone();
-            return;
-        }
-        String text = "我在用「湘大同行」拼车：" + trip.getStartPlace() + " → " + trip.getEndPlace()
-                + "，出发 " + trip.getDepartTime() + "，车牌/车主：" + trip.getContact()
-                + "。到了我会再发一条。";
-        Intent sms = new Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:" + phone.trim()));
-        sms.putExtra("sms_body", text);
-        try {
-            startActivity(sms);
-        } catch (Exception e) {
-            Toast.makeText(this, "没有可用的短信应用", Toast.LENGTH_SHORT).show();
-        }
-    }
-
-    /** 填写紧急联系人并保存到本地 */
-    private void askEmergencyPhone() {
-        EditText input = new EditText(this);
-        input.setInputType(InputType.TYPE_CLASS_PHONE);
-        input.setHint("紧急联系人手机号");
-        LinearLayout box = new LinearLayout(this);
-        box.setPadding(48, 16, 48, 0);
-        box.addView(input);
-
-        new AlertDialog.Builder(this)
-                .setTitle("设置紧急联系人")
-                .setView(box)
-                .setNegativeButton("取消", null)
-                .setPositiveButton("保存并发送", (dialog, which) -> {
-                    String phone = input.getText().toString().trim();
-                    if (phone.length() < 7) {
-                        Toast.makeText(this, "号码看起来不对，请重新填写", Toast.LENGTH_SHORT).show();
-                        return;
-                    }
-                    SpUtil.saveEmergencyPhone(this, phone);
-                    sendSosMessage();
-                })
-                .show();
     }
 
     /** 一键报警：只唤起拨号盘，不会直接拨出，避免误触 */
@@ -273,7 +212,7 @@ public class TripDetailActivity extends AppCompatActivity {
                 .show();
     }
 
-    /** 打开评价页，评车主 */
+    /** 打开评价页，评发起人 */
     private void openRate() {
         if (trip == null) {
             return;
@@ -281,7 +220,7 @@ public class TripDetailActivity extends AppCompatActivity {
         Intent intent = new Intent(this, RateActivity.class);
         intent.putExtra("tripId", trip.getTripId());
         intent.putExtra("toUserId", trip.getUserId());
-        intent.putExtra("toName", "车主（" + trip.getContact() + "）");
+        intent.putExtra("toName", "发起人（" + trip.getContact() + "）");
         startActivity(intent);
     }
 
@@ -318,7 +257,7 @@ public class TripDetailActivity extends AppCompatActivity {
         String text = "【湘大同行·校园拼车】\n"
                 + trip.getStartPlace() + " → " + trip.getEndPlace() + "\n"
                 + "出发时间：" + trip.getDepartTime() + "\n"
-                + "剩余座位：" + trip.getSeatLeft() + "\n"
+                + "仍需同行人数：" + trip.getSeatLeft() + "\n"
                 + "联系方式：" + trip.getContact()
                 + (trip.getRemark() == null || trip.getRemark().isEmpty()
                 ? "" : "\n备注：" + trip.getRemark())
@@ -361,14 +300,13 @@ public class TripDetailActivity extends AppCompatActivity {
                                     || trip.getSeatLeft() == null
                                     || trip.getSeatLeft() <= 0;
                             tvFullTip.setVisibility(full ? View.VISIBLE : View.GONE);
-                            // 满了只能排队候补，有空位才是正常申请
-                            boolean waiting = full;
-                            btnJoin.setEnabled(true);
+                            // 有空位才能申请；满了按钮直接锁掉，不再排队候补
+                            btnJoin.setEnabled(!full);
                             int seats = trip.getSeatLeft() == null ? 0 : trip.getSeatLeft();
-                            btnJoin.setText(waiting ? "排队候补"
-                                    : "我要拼车（还剩 " + seats + " 个位）");
+                            btnJoin.setText(full ? "已满，暂时不能申请"
+                                    : "我要拼车（还需 " + seats + " 人同行）");
                             btnJoin.setBackgroundTintList(android.content.res.ColorStateList.valueOf(
-                                    getColor(waiting ? R.color.accent : R.color.primary)));
+                                    getColor(full ? R.color.muted : R.color.primary)));
                             loadExtra();
                         });
                     } else {

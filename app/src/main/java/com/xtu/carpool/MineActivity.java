@@ -68,7 +68,7 @@ public class MineActivity extends AppCompatActivity {
 
         loadMine();
 
-        // 拼车申请：看谁申请了我的车、谁在排队候补
+        // 拼车申请：看谁申请了我的车，同意 / 拒绝 / 移除
         Button bookingsBtn = findViewById(R.id.btn_bookings);
         bookingsBtn.setOnClickListener(v -> {
             if (tripIds.isEmpty()) {
@@ -146,7 +146,7 @@ public class MineActivity extends AppCompatActivity {
         });
     }
 
-    /** 概览：共 N 趟 · 已满 M 趟 · 还能拼 K 人 */
+    /** 概览：共 N 趟 · 已满 M 趟 · 还需 K 人 */
     private void refreshStat() {
         if (statView == null) {
             return;
@@ -165,7 +165,7 @@ public class MineActivity extends AppCompatActivity {
                 seats += t.getSeatLeft();
             }
         }
-        statView.setText("共 " + total + " 趟 · 已满 " + full + " 趟 · 还能拼 " + seats + " 人");
+        statView.setText("共 " + total + " 趟 · 已满 " + full + " 趟 · 还需 " + seats + " 人");
     }
 
     /** 修改状态：full 标记已满 / normal 取消已满 / deleted 逻辑删除 */
