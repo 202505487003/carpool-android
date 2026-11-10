@@ -16,6 +16,8 @@ public class SpUtil {
     private static final String NAME = "carpool_sp";
     private static final String KEY_USER_ID = "user_id";
     private static final String KEY_RECENT = "recent_routes";
+    private static final String KEY_LAST_PHONE = "last_phone";
+    private static final String KEY_LAST_STU = "last_stu";
     private static final String ITEM_SPLIT = ";;";
     private static final String FIELD_SPLIT = "|";
     private static final int MAX_RECENT = 3;
@@ -36,6 +38,22 @@ public class SpUtil {
     /** 未登录返回 -1 */
     public static int getUserId(Context context) {
         return sp(context).getInt(KEY_USER_ID, -1);
+    }
+
+    /** 记住上次登录用的手机号和学号，下次打开自动填好 */
+    public static void saveLastAccount(Context context, String phone, String stuId) {
+        sp(context).edit()
+                .putString(KEY_LAST_PHONE, phone == null ? "" : phone)
+                .putString(KEY_LAST_STU, stuId == null ? "" : stuId)
+                .apply();
+    }
+
+    public static String getLastPhone(Context context) {
+        return sp(context).getString(KEY_LAST_PHONE, "");
+    }
+
+    public static String getLastStuId(Context context) {
+        return sp(context).getString(KEY_LAST_STU, "");
     }
 
     /** 发布成功后记一条常用路线，重复的提到最前面，最多保留 3 条 */

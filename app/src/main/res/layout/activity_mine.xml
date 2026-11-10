@@ -17,13 +17,40 @@
         android:paddingBottom="12dp">
 
         <TextView
-            android:layout_width="wrap_content"
+            android:layout_width="0dp"
             android:layout_height="wrap_content"
+            android:layout_weight="1"
             android:text="我的发布"
             android:textColor="#FFFFFF"
             android:textSize="20sp"
             android:textStyle="bold" />
+
+        <Button
+            android:id="@+id/btn_bookings"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:backgroundTint="#33FFFFFF"
+            android:minWidth="0dp"
+            android:paddingLeft="14dp"
+            android:paddingRight="14dp"
+            android:text="拼车申请"
+            android:textColor="#FFFFFF"
+            android:textSize="14sp" />
     </LinearLayout>
+
+    <!-- 数据概览：几趟行程、几趟已满、还剩多少空位 -->
+    <TextView
+        android:id="@+id/tv_mine_stat"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="#F8FAFC"
+        android:paddingLeft="16dp"
+        android:paddingTop="10dp"
+        android:paddingRight="16dp"
+        android:paddingBottom="10dp"
+        android:text="暂无行程"
+        android:textColor="#475569"
+        android:textSize="13sp" />
 
     <androidx.recyclerview.widget.RecyclerView
         android:id="@+id/rv_mine_list"

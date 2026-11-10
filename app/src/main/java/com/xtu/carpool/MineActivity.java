@@ -3,6 +3,7 @@ package com.xtu.carpool;
 import android.content.Intent;
 import android.os.Bundle;
 import android.widget.Button;
+import android.widget.TextView;
 import android.widget.Toast;
 
 import androidx.appcompat.app.AlertDialog;
@@ -29,12 +30,16 @@ import okhttp3.Response;
 
 /**
  * 页面5：我的发布
- * 展示本人发布的行程，支持「标记已满」「删除（逻辑删除）」。
+ * 展示本人发布的行程，支持「标记已满」「删除（逻辑删除）」；
+ * 顶部新增一行统计：共几趟、几趟已满、还能拼几个人。
  */
 public class MineActivity extends AppCompatActivity {
 
     private TripAdapter adapter;
     private final List<Trip> tripList = new ArrayList<>();
+    private TextView statView;
+    /** 我所有行程的 id，拼成 1,2,3 传给拼车申请页 */
+    private String tripIds = "";
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -46,6 +51,8 @@ public class MineActivity extends AppCompatActivity {
             finish();
             return;
         }
+
+        statView = findViewById(R.id.tv_mine_stat);
 
         RecyclerView recyclerView = findViewById(R.id.rv_mine_list);
         recyclerView.setLayoutManager(new LinearLayoutManager(this));
@@ -60,6 +67,18 @@ public class MineActivity extends AppCompatActivity {
         recyclerView.setAdapter(adapter);
 
         loadMine();
+
+        // 拼车申请：看谁申请了我的车、谁在排队候补
+        Button bookingsBtn = findViewById(R.id.btn_bookings);
+        bookingsBtn.setOnClickListener(v -> {
+            if (tripIds.isEmpty()) {
+                Toast.makeText(this, "还没有发布行程，暂时没有申请", Toast.LENGTH_SHORT).show();
+                return;
+            }
+            Intent intent = new Intent(this, BookingActivity.class);
+            intent.putExtra("tripIds", tripIds);
+            startActivity(intent);
+        });
 
         // 退出登录：清除本地登录状态，回到登录页（用于换账号）
         Button logoutBtn = findViewById(R.id.btn_logout);
@@ -106,6 +125,18 @@ public class MineActivity extends AppCompatActivity {
                         tripList.clear();
                         tripList.addAll(finalList);
                         adapter.setData(tripList);
+                        StringBuilder ids = new StringBuilder();
+                        for (Trip t : tripList) {
+                            if (t.getTripId() == null || t.getTripId() <= 0) {
+                                continue;
+                            }
+                            if (ids.length() > 0) {
+                                ids.append(',');
+                            }
+                            ids.append(t.getTripId());
+                        }
+                        tripIds = ids.toString();
+                        refreshStat();
                     });
                 } catch (JSONException e) {
                     runOnUiThread(() -> Toast.makeText(MineActivity.this,
@@ -113,6 +144,28 @@ public class MineActivity extends AppCompatActivity {
                 }
             }
         });
+    }
+
+    /** 概览：共 N 趟 · 已满 M 趟 · 还能拼 K 人 */
+    private void refreshStat() {
+        if (statView == null) {
+            return;
+        }
+        int total = tripList.size();
+        if (total == 0) {
+            statView.setText("还没有发布行程，去首页右上角发一条试试");
+            return;
+        }
+        int full = 0;
+        int seats = 0;
+        for (Trip t : tripList) {
+            if ("full".equals(t.getStatus())) {
+                full++;
+            } else if (t.getSeatLeft() != null && t.getSeatLeft() > 0) {
+                seats += t.getSeatLeft();
+            }
+        }
+        statView.setText("共 " + total + " 趟 · 已满 " + full + " 趟 · 还能拼 " + seats + " 人");
     }
 
     /** 修改状态：full 标记已满 / normal 取消已满 / deleted 逻辑删除 */
@@ -143,9 +196,10 @@ public class MineActivity extends AppCompatActivity {
                             loadMine();
                         });
                     } else {
+                        // 失败要把原因说出来，不能静默当成功
                         String msg = json.optString("msg");
-                        runOnUiThread(() -> Toast.makeText(MineActivity.this, msg,
-                                Toast.LENGTH_SHORT).show());
+                        runOnUiThread(() -> Toast.makeText(MineActivity.this,
+                                "操作没成功：" + msg, Toast.LENGTH_LONG).show());
                     }
                 } catch (JSONException e) {
                     runOnUiThread(() -> Toast.makeText(MineActivity.this,

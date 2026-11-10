@@ -42,6 +42,11 @@
         <activity
             android:name=".MineActivity"
             android:exported="false" />
+
+        <!-- 拼车申请：车主同意 / 拒绝 / 移除，候补自动递补 -->
+        <activity
+            android:name=".BookingActivity"
+            android:exported="false" />
     </application>
 
 </manifest>

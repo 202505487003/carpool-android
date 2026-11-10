@@ -5,6 +5,7 @@ import android.content.ClipboardManager;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Bundle;
+import android.view.View;
 import android.widget.Button;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -13,6 +14,7 @@ import androidx.appcompat.app.AppCompatActivity;
 
 import com.xtu.carpool.model.Trip;
 import com.xtu.carpool.net.HttpUtil;
+import com.xtu.carpool.util.SpUtil;
 
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -37,6 +39,8 @@ public class TripDetailActivity extends AppCompatActivity {
     private TextView tvContact;
     private TextView tvRemark;
     private TextView tvStatus;
+    private TextView tvFullTip;
+    private Button btnJoin;
     private Trip trip;
 
     @Override
@@ -51,9 +55,11 @@ public class TripDetailActivity extends AppCompatActivity {
         tvContact = findViewById(R.id.tv_contact);
         tvRemark = findViewById(R.id.tv_remark);
         tvStatus = findViewById(R.id.tv_status);
+        tvFullTip = findViewById(R.id.tv_full_tip);
         Button btnCopy = findViewById(R.id.btn_copy);
         Button btnCall = findViewById(R.id.btn_call);
         Button btnShare = findViewById(R.id.btn_share);
+        btnJoin = findViewById(R.id.btn_join);
 
         int tripId = getIntent().getIntExtra("tripId", -1);
         loadDetail(tripId);
@@ -61,6 +67,67 @@ public class TripDetailActivity extends AppCompatActivity {
         btnCopy.setOnClickListener(v -> copyContact());
         btnCall.setOnClickListener(v -> callOwner());
         btnShare.setOnClickListener(v -> shareTrip());
+        btnJoin.setOnClickListener(v -> applyJoin());
+    }
+
+
+    /** 提交拼车申请：有空位走 pending，已满走 waiting 进入候补队列 */
+    private void applyJoin() {
+        if (trip == null) {
+            return;
+        }
+        int userId = SpUtil.getUserId(this);
+        if (userId <= 0) {
+            Toast.makeText(this, "请先登录", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        boolean waiting = "full".equals(trip.getStatus())
+                || trip.getSeatLeft() == null
+                || trip.getSeatLeft() <= 0;
+
+        JSONObject body = new JSONObject();
+        try {
+            body.put("tripId", trip.getTripId());
+            body.put("userId", userId);
+            body.put("contact", SpUtil.getLastPhone(this));
+            body.put("tripInfo", trip.getStartPlace() + " → " + trip.getEndPlace()
+                    + "  " + trip.getDepartTime());
+            body.put("status", waiting ? "waiting" : "pending");
+        } catch (JSONException ignored) {
+        }
+
+        HttpUtil.postJson("/api/booking/apply", body.toString(), new Callback() {
+            @Override
+            public void onFailure(Call call, IOException e) {
+                runOnUiThread(() -> Toast.makeText(TripDetailActivity.this,
+                        "申请失败：" + e.getMessage(), Toast.LENGTH_LONG).show());
+            }
+
+            @Override
+            public void onResponse(Call call, Response response) throws IOException {
+                String resp = response.body().string();
+                try {
+                    JSONObject json = new JSONObject(resp);
+                    if (json.optInt("code", -1) != 200) {
+                        String msg = json.optString("msg");
+                        runOnUiThread(() -> Toast.makeText(TripDetailActivity.this,
+                                msg, Toast.LENGTH_LONG).show());
+                        return;
+                    }
+                    runOnUiThread(() -> {
+                        btnJoin.setEnabled(false);
+                        btnJoin.setText(waiting ? "已排队候补，耐心等一等" : "已申请，等车主确认");
+                        Toast.makeText(TripDetailActivity.this,
+                                waiting ? "已进入候补队列，有人退出会优先补给你"
+                                        : "申请已提交，车主确认后即可成行",
+                                Toast.LENGTH_LONG).show();
+                    });
+                } catch (JSONException e) {
+                    runOnUiThread(() -> Toast.makeText(TripDetailActivity.this,
+                            "数据解析失败", Toast.LENGTH_SHORT).show());
+                }
+            }
+        });
     }
 
     private void copyContact() {
@@ -135,6 +202,18 @@ public class TripDetailActivity extends AppCompatActivity {
                             String remark = trip.getRemark();
                             tvRemark.setText(remark == null || remark.isEmpty() ? "无" : remark);
                             tvStatus.setText("full".equals(trip.getStatus()) ? "已满" : "正常");
+                            boolean full = "full".equals(trip.getStatus())
+                                    || trip.getSeatLeft() == null
+                                    || trip.getSeatLeft() <= 0;
+                            tvFullTip.setVisibility(full ? View.VISIBLE : View.GONE);
+                            // 满了只能排队候补，有空位才是正常申请
+                            boolean waiting = full;
+                            btnJoin.setEnabled(true);
+                            int seats = trip.getSeatLeft() == null ? 0 : trip.getSeatLeft();
+                            btnJoin.setText(waiting ? "排队候补"
+                                    : "我要拼车（还剩 " + seats + " 个位）");
+                            btnJoin.setBackgroundTintList(android.content.res.ColorStateList.valueOf(
+                                    getColor(waiting ? R.color.accent : R.color.primary)));
                         });
                     } else {
                         String msg = json.optString("msg");

@@ -47,6 +47,14 @@ public class LoginActivity extends AppCompatActivity {
         stuIdEt = findViewById(R.id.et_stu_id);
         Button loginBtn = findViewById(R.id.btn_login);
 
+        // 上次登录过的手机号/学号自动回填，省得每次重敲 11 位
+        phoneEt.setText(SpUtil.getLastPhone(this));
+        stuIdEt.setText(SpUtil.getLastStuId(this));
+        if (!TextUtils.isEmpty(SpUtil.getLastPhone(this))) {
+            stuIdEt.requestFocus();
+            stuIdEt.setSelection(stuIdEt.getText().length());
+        }
+
         loginBtn.setOnClickListener(v -> onLoginClick());
     }
 
@@ -93,6 +101,7 @@ public class LoginActivity extends AppCompatActivity {
                         JSONObject data = json.getJSONObject("data");
                         int userId = data.optInt("userId", -1);
                         SpUtil.saveUserId(LoginActivity.this, userId);
+                        SpUtil.saveLastAccount(LoginActivity.this, phone, stuId);
                         runOnUiThread(() -> {
                             Toast.makeText(LoginActivity.this, "注册成功", Toast.LENGTH_SHORT).show();
                             goMain();
@@ -138,6 +147,7 @@ public class LoginActivity extends AppCompatActivity {
                         // 登录成功：data 即 user_id
                         int userId = json.optInt("data", -1);
                         SpUtil.saveUserId(LoginActivity.this, userId);
+                        SpUtil.saveLastAccount(LoginActivity.this, phone, stuId);
                         runOnUiThread(() -> {
                             Toast.makeText(LoginActivity.this, "登录成功", Toast.LENGTH_SHORT).show();
                             goMain();

@@ -116,6 +116,21 @@ public class HttpUtil {
             });
             return;
         }
+        if (url.startsWith("/api/booking/byTrips")) {
+            final String ids = afterKey(url, "tripIds=");
+            runCloud(callback, new CloudTask() {
+                @Override
+                public String run() throws IOException {
+                    if (ids.isEmpty() || "-1".equals(ids)) {
+                        return ok(new JSONArray());
+                    }
+                    String body = cloudGet("/booking?tripId=in.(" + ids
+                            + ")&status=neq.cancelled&order=bookingId.asc");
+                    return ok(parseArr(body));
+                }
+            });
+            return;
+        }
         runCloud(callback, new CloudTask() {
             @Override
             public String run() {
@@ -145,6 +160,14 @@ public class HttpUtil {
         }
         if ("/api/trip/updateStatus".equals(url)) {
             runCloud(callback, updateStatusTask(json));
+            return;
+        }
+        if ("/api/booking/apply".equals(url)) {
+            runCloud(callback, applyTask(json));
+            return;
+        }
+        if ("/api/booking/handle".equals(url)) {
+            runCloud(callback, handleTask(json));
             return;
         }
         runCloud(callback, new CloudTask() {
@@ -256,18 +279,208 @@ public class HttpUtil {
                 if (tripId <= 0) {
                     return fail(400, "行程编号不合法");
                 }
+
                 JSONObject patch = new JSONObject();
                 put(patch, "status", status);
+                // 标记已满 => 座位清零；取消已满 => 先还 1 个座位，再让候补自动递补
+                if ("full".equals(status)) {
+                    put(patch, "seatLeft", 0);
+                } else if ("normal".equals(status)) {
+                    JSONObject trip = firstTrip(tripId);
+                    if (trip != null && trip.optInt("seatLeft", 0) <= 0) {
+                        put(patch, "seatLeft", 1);
+                    }
+                }
 
                 Response resp = cloudWrite("PATCH", "/trip?tripId=eq." + tripId, patch.toString());
-                int code = resp.code();
                 String body = readBody(resp);
-                if (code >= 400) {
+                if (resp.code() >= 400) {
                     return fail(400, "操作失败：" + brief(body));
+                }
+
+                if ("normal".equals(status)) {
+                    String promoted = promoteWaitlist(tripId);
+                    if (promoted != null) {
+                        JSONObject data = new JSONObject();
+                        put(data, "promoted", promoted);
+                        return ok(data);
+                    }
                 }
                 return ok(null);
             }
         };
+    }
+
+    /** 乘客提交拼车申请：status = pending（有空位）/ waiting（已满进候补） */
+    private static CloudTask applyTask(final String json) {
+        return new CloudTask() {
+            @Override
+            public String run() throws IOException {
+                JSONObject in = parseObj(json);
+                int tripId = in.optInt("tripId", -1);
+                int userId = in.optInt("userId", -1);
+                if (tripId <= 0 || userId <= 0) {
+                    return fail(400, "行程或账号信息不完整");
+                }
+                String status = in.optString("status");
+                if (!"pending".equals(status) && !"waiting".equals(status)) {
+                    status = "pending";
+                }
+
+                JSONArray exists = parseArr(cloudGet("/booking?tripId=eq." + tripId
+                        + "&userId=eq." + userId
+                        + "&status=in.(pending,waiting,accepted)&select=bookingId"));
+                if (exists.length() > 0) {
+                    return fail(400, "你已经申请过这趟了，等车主处理就行");
+                }
+
+                JSONObject row = new JSONObject();
+                put(row, "tripId", tripId);
+                put(row, "userId", userId);
+                put(row, "contact", in.optString("contact"));
+                put(row, "tripInfo", in.optString("tripInfo"));
+                put(row, "status", status);
+
+                Response resp = cloudWrite("POST", "/booking", row.toString());
+                String body = readBody(resp);
+                if (resp.code() >= 400) {
+                    return fail(400, "申请失败：" + brief(body));
+                }
+                JSONArray arr = parseArr(body);
+                if (arr.length() == 0) {
+                    return fail(400, "申请失败，请重试");
+                }
+                return ok(arr.optJSONObject(0));
+            }
+        };
+    }
+
+    /** 车主处理申请：accept 同意占座 / reject 拒绝 / remove 移除已同意的乘客并自动递补 */
+    private static CloudTask handleTask(final String json) {
+        return new CloudTask() {
+            @Override
+            public String run() throws IOException {
+                JSONObject in = parseObj(json);
+                int bookingId = in.optInt("bookingId", -1);
+                String action = in.optString("action");
+                if (bookingId <= 0) {
+                    return fail(400, "申请编号不合法");
+                }
+
+                JSONArray rows = parseArr(cloudGet("/booking?bookingId=eq." + bookingId
+                        + "&select=bookingId,tripId,contact,status"));
+                if (rows.length() == 0) {
+                    return fail(400, "这条申请不存在或已被处理");
+                }
+                JSONObject booking = rows.optJSONObject(0);
+                int tripId = booking == null ? -1 : booking.optInt("tripId", -1);
+                if (tripId <= 0) {
+                    return fail(400, "申请数据异常");
+                }
+
+                if ("reject".equals(action)) {
+                    return setBookingStatus(bookingId, "rejected", null);
+                }
+
+                if ("remove".equals(action)) {
+                    setBookingStatus(bookingId, "cancelled", null);
+                    releaseSeat(tripId);
+                    String promoted = promoteWaitlist(tripId);
+                    JSONObject data = new JSONObject();
+                    put(data, "promoted", promoted == null ? JSONObject.NULL : promoted);
+                    return ok(data);
+                }
+
+                if (!"accept".equals(action)) {
+                    return fail(400, "不支持的处理动作");
+                }
+
+                JSONObject trip = firstTrip(tripId);
+                if (trip == null) {
+                    return fail(400, "行程不存在或已删除");
+                }
+                int seats = trip.optInt("seatLeft", 0);
+                if (seats <= 0) {
+                    return fail(400, "这趟已经没空位了，先移除一位或取消已满");
+                }
+                JSONObject patch = new JSONObject();
+                put(patch, "seatLeft", seats - 1);
+                if (seats - 1 <= 0) {
+                    put(patch, "status", "full");
+                }
+                cloudWrite("PATCH", "/trip?tripId=eq." + tripId, patch.toString());
+                return setBookingStatus(bookingId, "accepted", null);
+            }
+        };
+    }
+
+    // ---------------------------------------------------------------- 拼车辅助
+
+    private static JSONObject firstTrip(int tripId) throws IOException {
+        JSONArray arr = parseArr(cloudGet("/trip?tripId=eq." + tripId
+                + "&status=neq.deleted&select=tripId,seatLeft,status"));
+        return arr.length() == 0 ? null : arr.optJSONObject(0);
+    }
+
+    private static String setBookingStatus(int bookingId, String status, String extra) throws IOException {
+        JSONObject patch = new JSONObject();
+        put(patch, "status", status);
+        Response resp = cloudWrite("PATCH", "/booking?bookingId=eq." + bookingId, patch.toString());
+        String body = readBody(resp);
+        if (resp.code() >= 400) {
+            return fail(400, "处理失败：" + brief(body));
+        }
+        return ok(null);
+    }
+
+    /** 移除乘客后归还一个座位；座位从 0 变 1 时如果还是 full，恢复 normal */
+    private static void releaseSeat(int tripId) throws IOException {
+        JSONObject trip = firstTrip(tripId);
+        if (trip == null) {
+            return;
+        }
+        int seats = trip.optInt("seatLeft", 0);
+        JSONObject patch = new JSONObject();
+        put(patch, "seatLeft", seats + 1);
+        if ("full".equals(trip.optString("status"))) {
+            put(patch, "status", "normal");
+        }
+        cloudWrite("PATCH", "/trip?tripId=eq." + tripId, patch.toString());
+    }
+
+    /**
+     * 自动递补：取最早一条 waiting 的候补，改成 accepted 并占掉一个座位。
+     * 返回递补者的联系方式，没有候补返回 null。
+     */
+    private static String promoteWaitlist(int tripId) throws IOException {
+        JSONArray arr = parseArr(cloudGet("/booking?tripId=eq." + tripId
+                + "&status=eq.waiting&order=bookingId.asc&limit=1&select=bookingId,contact"));
+        if (arr.length() == 0) {
+            return null;
+        }
+        JSONObject first = arr.optJSONObject(0);
+        if (first == null) {
+            return null;
+        }
+        int bookingId = first.optInt("bookingId", -1);
+
+        JSONObject trip = firstTrip(tripId);
+        if (trip == null) {
+            return null;
+        }
+        int seats = trip.optInt("seatLeft", 0);
+        JSONObject tripPatch = new JSONObject();
+        int left = seats - 1;
+        put(tripPatch, "seatLeft", left < 0 ? 0 : left);
+        if (left <= 0) {
+            put(tripPatch, "status", "full");
+        }
+        cloudWrite("PATCH", "/trip?tripId=eq." + tripId, tripPatch.toString());
+
+        JSONObject patch = new JSONObject();
+        put(patch, "status", "accepted");
+        cloudWrite("PATCH", "/booking?bookingId=eq." + bookingId, patch.toString());
+        return first.optString("contact");
     }
 
     // ---------------------------------------------------------------- 底层工具
@@ -366,6 +579,16 @@ public class HttpUtil {
         put(o, "msg", msg);
         put(o, "data", JSONObject.NULL);
         return o.toString();
+    }
+
+    private static String afterKey(String url, String key) {
+        int i = url.indexOf(key);
+        if (i < 0) {
+            return "";
+        }
+        String s = url.substring(i + key.length());
+        int amp = s.indexOf('&');
+        return amp >= 0 ? s.substring(0, amp) : s;
     }
 
     private static String afterUserId(String url) {

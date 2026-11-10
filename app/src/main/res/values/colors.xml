@@ -6,4 +6,5 @@
     <color name="text_gray">#666666</color>
     <color name="urgency">#E53935</color>
     <color name="muted">#9E9E9E</color>
+    <color name="text_secondary">#475569</color>
 </resources>
