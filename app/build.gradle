@@ -10,8 +10,8 @@ android {
         applicationId "com.xtu.carpool"
         minSdk 26        // Android 8.0，与说明书运行环境一致
         targetSdk 34
-        versionCode 1
-        versionName "1.0"
+        versionCode 2          // 整数，每装一次新包就 +1，手机靠它判断“这是新版本”
+        versionName "2.2.1"
     }
 
     buildTypes {

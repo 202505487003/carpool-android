@@ -42,7 +42,6 @@ public class TripDetailActivity extends AppCompatActivity {
     private TextView tvSeat;
     private TextView tvContact;
     private TextView tvRemark;
-    private TextView tvStatus;
     private TextView tvFullTip;
     private Button btnJoin;
     private Button btnRate;
@@ -60,7 +59,6 @@ public class TripDetailActivity extends AppCompatActivity {
         tvSeat = findViewById(R.id.tv_seat);
         tvContact = findViewById(R.id.tv_contact);
         tvRemark = findViewById(R.id.tv_remark);
-        tvStatus = findViewById(R.id.tv_status);
         tvFullTip = findViewById(R.id.tv_full_tip);
         Button btnCopy = findViewById(R.id.btn_copy);
         Button btnCall = findViewById(R.id.btn_call);
@@ -295,7 +293,6 @@ public class TripDetailActivity extends AppCompatActivity {
                             tvContact.setText(trip.getContact());
                             String remark = trip.getRemark();
                             tvRemark.setText(remark == null || remark.isEmpty() ? "无" : remark);
-                            tvStatus.setText("full".equals(trip.getStatus()) ? "已满" : "正常");
                             boolean full = "full".equals(trip.getStatus())
                                     || trip.getSeatLeft() == null
                                     || trip.getSeatLeft() <= 0;
