@@ -4,4 +4,6 @@
     <color name="primary_dark">#1455C4</color>
     <color name="accent">#FF9800</color>
     <color name="text_gray">#666666</color>
+    <color name="urgency">#E53935</color>
+    <color name="muted">#9E9E9E</color>
 </resources>

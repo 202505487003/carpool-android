@@ -2,6 +2,8 @@ package com.xtu.carpool;
 
 import android.content.ClipData;
 import android.content.ClipboardManager;
+import android.content.Intent;
+import android.net.Uri;
 import android.os.Bundle;
 import android.widget.Button;
 import android.widget.TextView;
@@ -23,7 +25,8 @@ import okhttp3.Response;
 
 /**
  * 页面4：行程详情
- * 展示单条行程全部信息（含备注），点击【复制联系方式】调用系统剪贴板。
+ * 展示单条行程全部信息（含备注）；
+ * 三个操作：拨打电话（不是手机号时自动复制）、分享行程、复制联系方式。
  */
 public class TripDetailActivity extends AppCompatActivity {
 
@@ -49,18 +52,60 @@ public class TripDetailActivity extends AppCompatActivity {
         tvRemark = findViewById(R.id.tv_remark);
         tvStatus = findViewById(R.id.tv_status);
         Button btnCopy = findViewById(R.id.btn_copy);
+        Button btnCall = findViewById(R.id.btn_call);
+        Button btnShare = findViewById(R.id.btn_share);
 
         int tripId = getIntent().getIntExtra("tripId", -1);
         loadDetail(tripId);
 
-        btnCopy.setOnClickListener(v -> {
-            if (trip == null || trip.getContact() == null) {
-                return;
-            }
-            ClipboardManager cm = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
-            cm.setPrimaryClip(ClipData.newPlainText("contact", trip.getContact()));
-            Toast.makeText(this, "联系方式已复制", Toast.LENGTH_SHORT).show();
-        });
+        btnCopy.setOnClickListener(v -> copyContact());
+        btnCall.setOnClickListener(v -> callOwner());
+        btnShare.setOnClickListener(v -> shareTrip());
+    }
+
+    private void copyContact() {
+        if (trip == null || trip.getContact() == null) {
+            return;
+        }
+        ClipboardManager cm = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+        cm.setPrimaryClip(ClipData.newPlainText("contact", trip.getContact()));
+        Toast.makeText(this, "联系方式已复制", Toast.LENGTH_SHORT).show();
+    }
+
+    /** 拨号：只提取数字，够长才唤起拨号盘；微信之类先复制再提示 */
+    private void callOwner() {
+        if (trip == null) {
+            return;
+        }
+        String contact = trip.getContact() == null ? "" : trip.getContact().trim();
+        String digits = contact.replaceAll("[^0-9]", "");
+        if (digits.length() < 7) {
+            copyContact();
+            Toast.makeText(this, "该联系方式不是手机号，已复制到剪贴板", Toast.LENGTH_LONG).show();
+            return;
+        }
+        Intent intent = new Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + digits));
+        startActivity(intent);
+    }
+
+    /** 分享：把行程信息拼成一段文字，走系统分享面板（微信 / QQ 都在里面） */
+    private void shareTrip() {
+        if (trip == null) {
+            return;
+        }
+        String text = "【湘大同行·校园拼车】\n"
+                + trip.getStartPlace() + " → " + trip.getEndPlace() + "\n"
+                + "出发时间：" + trip.getDepartTime() + "\n"
+                + "剩余座位：" + trip.getSeatLeft() + "\n"
+                + "联系方式：" + trip.getContact()
+                + (trip.getRemark() == null || trip.getRemark().isEmpty()
+                ? "" : "\n备注：" + trip.getRemark())
+                + "\n（由湘大同行校园拼车平台生成，费用线下 AA）";
+        Intent send = new Intent(Intent.ACTION_SEND);
+        send.setType("text/plain");
+        send.putExtra(Intent.EXTRA_SUBJECT, "湘大同行 · 拼车行程");
+        send.putExtra(Intent.EXTRA_TEXT, text);
+        startActivity(Intent.createChooser(send, "分享行程"));
     }
 
     private void loadDetail(int tripId) {
@@ -81,7 +126,10 @@ public class TripDetailActivity extends AppCompatActivity {
                         runOnUiThread(() -> {
                             tvStart.setText(trip.getStartPlace());
                             tvEnd.setText(trip.getEndPlace());
-                            tvTime.setText(trip.getDepartTime());
+                            String left = trip.getCountdownText();
+                            tvTime.setText(left.isEmpty()
+                                    ? trip.getDepartTime()
+                                    : trip.getDepartTime() + "（" + left + "）");
                             tvSeat.setText(String.valueOf(trip.getSeatLeft()));
                             tvContact.setText(trip.getContact());
                             String remark = trip.getRemark();

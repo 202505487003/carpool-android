@@ -18,6 +18,36 @@
             android:textSize="22sp"
             android:textStyle="bold" />
 
+        <!-- 常用路线：点一下直接填入出发地 / 目的地 -->
+        <LinearLayout
+            android:id="@+id/ll_recent_wrap"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="18dp"
+            android:orientation="vertical"
+            android:visibility="gone">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="常用路线（点一下直接填入）"
+                android:textColor="#333333"
+                android:textSize="14sp" />
+
+            <HorizontalScrollView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:scrollbars="none">
+
+                <LinearLayout
+                    android:id="@+id/ll_recent"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal" />
+            </HorizontalScrollView>
+        </LinearLayout>
+
         <!-- 出发地：可下拉选择，也可手动输入 -->
         <TextView
             android:layout_width="wrap_content"

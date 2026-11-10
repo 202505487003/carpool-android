@@ -4,14 +4,17 @@ import android.app.DatePickerDialog;
 import android.app.TimePickerDialog;
 import android.os.Bundle;
 import android.text.TextUtils;
+import android.view.View;
 import android.widget.ArrayAdapter;
 import android.widget.AutoCompleteTextView;
 import android.widget.Button;
 import android.widget.EditText;
+import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.core.content.ContextCompat;
 
 import com.xtu.carpool.net.HttpUtil;
 import com.xtu.carpool.util.SpUtil;
@@ -23,6 +26,7 @@ import java.io.IOException;
 import java.text.ParseException;
 import java.text.SimpleDateFormat;
 import java.util.Calendar;
+import java.util.List;
 import java.util.Locale;
 
 import okhttp3.Call;
@@ -34,6 +38,7 @@ import okhttp3.Response;
  * 出发地/目的地为「可输入的下拉框」：预设常用地点可选，也可手动输入任意地点；
  * 出发时间用日期+时间选择器，且不允许早于当前时间；
  * 备注可选填，用于补充说明（如可带行李）。
+ * 新增：常用路线一键填入 —— 记住最近 3 条用过的出发地/目的地，点一下就填好。
  */
 public class PublishActivity extends AppCompatActivity {
 
@@ -64,6 +69,7 @@ public class PublishActivity extends AppCompatActivity {
 
         setupAutoComplete(actvStart, START_PLACES);
         setupAutoComplete(actvEnd, END_PLACES);
+        renderRecentRoutes();
 
         btnPickTime.setOnClickListener(v -> showDateTimePicker());
         btnSubmit.setOnClickListener(v -> onSubmit());
@@ -81,6 +87,45 @@ public class PublishActivity extends AppCompatActivity {
                 actv.showDropDown();
             }
         });
+    }
+
+    /** 渲染「常用路线」按钮，点一下把出发地/目的地填进输入框 */
+    private void renderRecentRoutes() {
+        LinearLayout wrap = findViewById(R.id.ll_recent_wrap);
+        LinearLayout box = findViewById(R.id.ll_recent);
+        if (wrap == null || box == null) {
+            return;
+        }
+        box.removeAllViews();
+        List<String[]> routes = SpUtil.getRecentRoutes(this);
+        if (routes.isEmpty()) {
+            wrap.setVisibility(View.GONE);
+            return;
+        }
+        wrap.setVisibility(View.VISIBLE);
+        for (String[] route : routes) {
+            Button chip = new Button(this);
+            chip.setText(route[0] + " → " + route[1]);
+            chip.setTextSize(13);
+            chip.setAllCaps(false);
+            chip.setTextColor(ContextCompat.getColor(this, R.color.primary));
+            chip.setBackgroundResource(R.drawable.bg_edit);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT, dp(40));
+            lp.setMargins(0, 0, dp(8), 0);
+            chip.setLayoutParams(lp);
+            chip.setPadding(dp(12), 0, dp(12), 0);
+            chip.setOnClickListener(v -> {
+                actvStart.setText(route[0]);
+                actvEnd.setText(route[1]);
+                Toast.makeText(this, "已填入上次路线，可直接修改", Toast.LENGTH_SHORT).show();
+            });
+            box.addView(chip);
+        }
+    }
+
+    private int dp(int value) {
+        return (int) (getResources().getDisplayMetrics().density * value);
     }
 
     private void showDateTimePicker() {
@@ -168,6 +213,8 @@ public class PublishActivity extends AppCompatActivity {
                     JSONObject json = new JSONObject(resp);
                     if (json.optInt("code", -1) == 200) {
                         runOnUiThread(() -> {
+                            // 发布成功才记常用路线，避免填错的路线被记住
+                            SpUtil.saveRecentRoute(PublishActivity.this, startPlace, endPlace);
                             Toast.makeText(PublishActivity.this, "发布成功",
                                     Toast.LENGTH_SHORT).show();
                             finish();

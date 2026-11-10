@@ -9,6 +9,7 @@ import android.widget.Button;
 import android.widget.TextView;
 
 import androidx.annotation.NonNull;
+import androidx.core.content.ContextCompat;
 import androidx.recyclerview.widget.RecyclerView;
 
 import com.xtu.carpool.R;
@@ -21,6 +22,7 @@ import java.util.List;
  * 行程列表适配器。
  * isMine = false：首页列表，只展示信息，点击跳详情；
  * isMine = true：我的发布，额外显示「标记已满」「删除」两个按钮。
+ * 顶部新增倒计时标签：1 小时内红色、1 天内橙色、更远灰色。
  */
 public class TripAdapter extends RecyclerView.Adapter<TripAdapter.Holder> {
 
@@ -87,6 +89,22 @@ public class TripAdapter extends RecyclerView.Adapter<TripAdapter.Holder> {
         holder.tvTime.setText("出发时间：" + trip.getDepartTime());
         holder.tvSeat.setText("剩余座位：" + trip.getSeatLeft());
 
+        // 倒计时标签：离出发越近颜色越醒目
+        String left = trip.getCountdownText();
+        if (TextUtils.isEmpty(left)) {
+            holder.tvLeft.setVisibility(View.GONE);
+        } else {
+            holder.tvLeft.setVisibility(View.VISIBLE);
+            holder.tvLeft.setText(left);
+            int color = ContextCompat.getColor(context, R.color.muted);
+            if (left.contains("分钟") || left.contains("已出发")) {
+                color = ContextCompat.getColor(context, R.color.urgency);
+            } else if (left.contains("小时")) {
+                color = ContextCompat.getColor(context, R.color.accent);
+            }
+            holder.tvLeft.setTextColor(color);
+        }
+
         // 备注：有内容才显示
         String remark = trip.getRemark();
         if (TextUtils.isEmpty(remark)) {
@@ -135,6 +153,7 @@ public class TripAdapter extends RecyclerView.Adapter<TripAdapter.Holder> {
         TextView tvSeat;
         TextView tvRemark;
         TextView tvStatus;
+        TextView tvLeft;
         Button btnFull;
         Button btnDelete;
 
@@ -145,6 +164,7 @@ public class TripAdapter extends RecyclerView.Adapter<TripAdapter.Holder> {
             tvSeat = itemView.findViewById(R.id.tv_seat);
             tvRemark = itemView.findViewById(R.id.tv_remark);
             tvStatus = itemView.findViewById(R.id.tv_status);
+            tvLeft = itemView.findViewById(R.id.tv_left);
             btnFull = itemView.findViewById(R.id.btn_full);
             btnDelete = itemView.findViewById(R.id.btn_delete);
         }

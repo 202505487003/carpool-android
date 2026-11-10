@@ -2,6 +2,11 @@ package com.xtu.carpool.model;
 
 import org.json.JSONObject;
 
+import java.text.ParseException;
+import java.text.SimpleDateFormat;
+import java.util.Date;
+import java.util.Locale;
+
 /**
  * 行程实体，对应后端 trip 表 / Trip.java，
  * 字段名与后端 JSON 的驼峰命名一致。
@@ -33,6 +38,43 @@ public class Trip {
         t.status = obj.optString("status");
         t.createTime = obj.optString("createTime");
         return t;
+    }
+
+    /**
+     * 距离出发还有多久：用于列表倒计时标签。
+     * 解析失败或没有时间返回空字符串，调用方直接隐藏标签即可。
+     */
+    public String getCountdownText() {
+        if (departTime == null || departTime.isEmpty()) {
+            return "";
+        }
+        SimpleDateFormat fmt = new SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.CHINA);
+        Date time;
+        try {
+            time = fmt.parse(departTime);
+        } catch (ParseException e) {
+            return "";
+        }
+        if (time == null) {
+            return "";
+        }
+        long diff = time.getTime() - System.currentTimeMillis();
+        if (diff <= 0) {
+            return "已出发";
+        }
+        long minutes = diff / 60000L;
+        if (minutes < 60) {
+            return Math.max(minutes, 1) + " 分钟后出发";
+        }
+        long hours = minutes / 60L;
+        if (hours < 24) {
+            return hours + " 小时后出发";
+        }
+        long days = hours / 24L;
+        if (days == 1) {
+            return "明天出发";
+        }
+        return days + " 天后出发";
     }
 
     public Integer getTripId() {
