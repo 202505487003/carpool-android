@@ -124,6 +124,9 @@ public class MainActivity extends AppCompatActivity {
         Button publishBtn = findViewById(R.id.btn_publish);
         publishBtn.setOnClickListener(v -> startActivity(new Intent(this, PublishActivity.class)));
 
+        TextView nearbyChip = findViewById(R.id.chip_nearby);
+        nearbyChip.setOnClickListener(v -> startActivity(new Intent(this, NearbyActivity.class)));
+
         Button mineBtn = findViewById(R.id.btn_mine);
         mineBtn.setOnClickListener(v -> startActivity(new Intent(this, MineActivity.class)));
     }

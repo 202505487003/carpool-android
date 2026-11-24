@@ -60,6 +60,31 @@
         android:clipToPadding="false"
         android:padding="8dp" />
 
+    <!-- 修改密码：登录状态下用原密码换新密码 -->
+    <Button
+        android:id="@+id/btn_changepwd"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginLeft="16dp"
+        android:layout_marginRight="16dp"
+        android:backgroundTint="#EEF3FF"
+        android:text="修改密码"
+        android:textColor="@color/primary"
+        android:textSize="15sp" />
+
+    <!-- 换绑手机号：学号不变，只换联系方式 -->
+    <Button
+        android:id="@+id/btn_rebind"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginLeft="16dp"
+        android:layout_marginTop="8dp"
+        android:layout_marginRight="16dp"
+        android:backgroundTint="#EEF3FF"
+        android:text="换绑手机号"
+        android:textColor="@color/primary"
+        android:textSize="15sp" />
+
     <!-- 退出登录 -->
     <Button
         android:id="@+id/btn_logout"

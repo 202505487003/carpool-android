@@ -80,11 +80,19 @@ public class MineActivity extends AppCompatActivity {
             startActivity(intent);
         });
 
+        // 换绑手机号：换了手机号但学号没变的同学走这里
+        Button changePwdBtn = findViewById(R.id.btn_changepwd);
+        changePwdBtn.setOnClickListener(v ->
+                startActivity(new Intent(this, ChangePasswordActivity.class)));
+
+        Button rebindBtn = findViewById(R.id.btn_rebind);
+        rebindBtn.setOnClickListener(v -> startActivity(new Intent(this, RebindActivity.class)));
+
         // 退出登录：清除本地登录状态，回到登录页（用于换账号）
         Button logoutBtn = findViewById(R.id.btn_logout);
         logoutBtn.setOnClickListener(v -> new AlertDialog.Builder(this)
                 .setTitle("退出登录")
-                .setMessage("退出后需要重新输入手机号和学号登录，确定吗？")
+                .setMessage("退出后需要重新输入手机号和密码登录，确定吗？")
                 .setNegativeButton("取消", null)
                 .setPositiveButton("退出", (dialog, which) -> doLogout())
                 .show());

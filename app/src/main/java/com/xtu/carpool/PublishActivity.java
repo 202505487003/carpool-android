@@ -1,5 +1,6 @@
 package com.xtu.carpool;
 
+import android.Manifest;
 import android.app.DatePickerDialog;
 import android.app.TimePickerDialog;
 import android.os.Bundle;
@@ -13,10 +14,14 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import androidx.annotation.NonNull;
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.appcompat.widget.SwitchCompat;
+import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
 
 import com.xtu.carpool.net.HttpUtil;
+import com.xtu.carpool.util.LocUtil;
 import com.xtu.carpool.util.SpUtil;
 
 import org.json.JSONException;
@@ -25,6 +30,8 @@ import org.json.JSONObject;
 import java.io.IOException;
 import java.text.ParseException;
 import java.text.SimpleDateFormat;
+import java.time.OffsetDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.Calendar;
 import java.util.List;
 import java.util.Locale;
@@ -51,7 +58,16 @@ public class PublishActivity extends AppCompatActivity {
     private EditText seatEt;
     private EditText contactEt;
     private EditText remarkEt;
+    private Button btnPickTime;
     private String departTime = "";
+    /** 现在就走（即刻拼）：true 时写 mode=instant、经纬度与 15 分钟失效时间 */
+    private boolean instantMode = false;
+    /** 正在提交：按钮置灰，防止网络慢时连点发出去好几条 */
+    private boolean submitting = false;
+    private Button btnSubmit;
+    private double myLat = 0;
+    private double myLng = 0;
+    private static final int REQ_LOC = 200;
     /** 是否已经查过信用分，防止低信用账号无限发布 */
     private boolean creditChecked = false;
 
@@ -66,8 +82,8 @@ public class PublishActivity extends AppCompatActivity {
         seatEt = findViewById(R.id.et_seat);
         contactEt = findViewById(R.id.et_contact);
         remarkEt = findViewById(R.id.et_remark);
-        Button btnPickTime = findViewById(R.id.btn_pick_time);
-        Button btnSubmit = findViewById(R.id.btn_submit);
+        btnPickTime = findViewById(R.id.btn_pick_time);
+        btnSubmit = findViewById(R.id.btn_submit);
 
         setupAutoComplete(actvStart, START_PLACES);
         setupAutoComplete(actvEnd, END_PLACES);
@@ -75,6 +91,64 @@ public class PublishActivity extends AppCompatActivity {
 
         btnPickTime.setOnClickListener(v -> showDateTimePicker());
         btnSubmit.setOnClickListener(v -> onSubmit());
+
+        SwitchCompat instantSwitch = findViewById(R.id.switch_instant);
+        instantSwitch.setOnCheckedChangeListener((buttonView, isChecked) -> setInstantMode(isChecked));
+        if (getIntent().getBooleanExtra("instant", false)) {
+            instantSwitch.setChecked(true);
+        }
+    }
+
+    /** 切到「现在就走」：自动排到 5 分钟后出发、15 分钟内有效，并顺手拿一次定位 */
+    private void setInstantMode(boolean on) {
+        instantMode = on;
+        if (on) {
+            Calendar now = Calendar.getInstance();
+            now.add(Calendar.MINUTE, 15);
+            departTime = new SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.CHINA)
+                    .format(now.getTime());
+            tvDepartTime.setText("现在就走（15 分钟内出发）");
+            btnPickTime.setEnabled(false);
+            ensureLocation();
+            Toast.makeText(this, "已切换为即刻拼：15 分钟内有效，附近的人能看到你",
+                    Toast.LENGTH_SHORT).show();
+        } else {
+            departTime = "";
+            tvDepartTime.setText("");
+            btnPickTime.setEnabled(true);
+        }
+    }
+
+    /** 取一次定位；没有权限就申请，拿不到也允许发布，只是附近页看不到距离 */
+    private void ensureLocation() {
+        if (!LocUtil.hasPermission(this)) {
+            ActivityCompat.requestPermissions(this, new String[]{
+                    Manifest.permission.ACCESS_FINE_LOCATION,
+                    Manifest.permission.ACCESS_COARSE_LOCATION}, REQ_LOC);
+            return;
+        }
+        double[] loc = LocUtil.lastLocation(this);
+        if (loc == null) {
+            Toast.makeText(this, "还没拿到定位，附近的人可能看不到你；到室外再试一次",
+                    Toast.LENGTH_LONG).show();
+            return;
+        }
+        myLat = loc[0];
+        myLng = loc[1];
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, @NonNull String[] permissions,
+                                           @NonNull int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == REQ_LOC && LocUtil.hasPermission(this)) {
+            double[] loc = LocUtil.lastLocation(this);
+            if (loc != null) {
+                myLat = loc[0];
+                myLng = loc[1];
+                Toast.makeText(this, "定位已获取，附近的人能看到你", Toast.LENGTH_SHORT).show();
+            }
+        }
     }
 
     /** 可输入的下拉框：点开显示预设地点，同时允许直接打字 */
@@ -146,6 +220,10 @@ public class PublishActivity extends AppCompatActivity {
     }
 
     private void onSubmit() {
+        // 防重复：上一次请求还没回来，再点就忽略
+        if (submitting) {
+            return;
+        }
         // 先查一次自己的信用分：低于 3 分且已有 3 条以上评价，就不让发
         if (!creditChecked) {
             creditChecked = true;
@@ -241,14 +319,31 @@ public class PublishActivity extends AppCompatActivity {
             body.put("seatLeft", seatLeft);
             body.put("contact", contact);
             body.put("remark", remark);
+            if (instantMode) {
+                body.put("mode", "instant");
+                body.put("lat", myLat);
+                body.put("lng", myLng);
+                // 15 分钟有效期：超过这个时间，附近页不再展示
+                body.put("expireAt", OffsetDateTime.now().plusMinutes(15)
+                        .format(DateTimeFormatter.ISO_OFFSET_DATE_TIME));
+            } else {
+                body.put("mode", "normal");
+            }
         } catch (JSONException ignored) {
         }
+
+        submitting = true;
+        btnSubmit.setEnabled(false);
+        btnSubmit.setText("发布中…");
 
         HttpUtil.postJson("/api/trip/publish", body.toString(), new Callback() {
             @Override
             public void onFailure(Call call, IOException e) {
-                runOnUiThread(() -> Toast.makeText(PublishActivity.this,
-                        "发布失败：" + e.getMessage(), Toast.LENGTH_LONG).show());
+                runOnUiThread(() -> {
+                    releaseSubmit();
+                    Toast.makeText(PublishActivity.this,
+                            "发布失败：" + e.getMessage() + "，请检查网络后重试", Toast.LENGTH_LONG).show();
+                });
             }
 
             @Override
@@ -260,20 +355,35 @@ public class PublishActivity extends AppCompatActivity {
                         runOnUiThread(() -> {
                             // 发布成功才记常用路线，避免填错的路线被记住
                             SpUtil.saveRecentRoute(PublishActivity.this, startPlace, endPlace);
-                            Toast.makeText(PublishActivity.this, "发布成功",
+                            Toast.makeText(PublishActivity.this,
+                                    instantMode ? "已发出：即刻拼 15 分钟内有效，去「附近」看看" : "发布成功",
                                     Toast.LENGTH_SHORT).show();
                             finish();
                         });
                     } else {
                         String msg = json.optString("msg");
-                        runOnUiThread(() -> Toast.makeText(PublishActivity.this, msg,
-                                Toast.LENGTH_SHORT).show());
+                        runOnUiThread(() -> {
+                            releaseSubmit();
+                            Toast.makeText(PublishActivity.this, msg, Toast.LENGTH_SHORT).show();
+                        });
                     }
                 } catch (JSONException e) {
-                    runOnUiThread(() -> Toast.makeText(PublishActivity.this,
-                            "数据解析失败", Toast.LENGTH_SHORT).show());
+                    runOnUiThread(() -> {
+                        releaseSubmit();
+                        Toast.makeText(PublishActivity.this,
+                                "数据解析失败", Toast.LENGTH_SHORT).show();
+                    });
                 }
             }
         });
+    }
+
+    /** 没发成功才把按钮恢复，发成功就直接关页面，不会重复 */
+    private void releaseSubmit() {
+        submitting = false;
+        if (btnSubmit != null) {
+            btnSubmit.setEnabled(true);
+            btnSubmit.setText("提交发布");
+        }
     }
 }

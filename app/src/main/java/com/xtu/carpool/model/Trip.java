@@ -23,6 +23,14 @@ public class Trip {
     private String remark;
     private String status;
     private String createTime;
+    /** 即刻拼：出发地纬度，普通行程为 0 */
+    private double lat = 0;
+    /** 即刻拼：出发地经度，普通行程为 0 */
+    private double lng = 0;
+    /** normal 普通预约行程 / instant 即刻拼（附近可见、15 分钟有效） */
+    private String mode = "normal";
+    /** 即刻拼的失效时间，ISO 时间字符串；空串表示不失效 */
+    private String expireAt = "";
 
     /** 从后端返回的 JSONObject 解析为 Trip 对象 */
     public static Trip fromJson(JSONObject obj) {
@@ -37,6 +45,10 @@ public class Trip {
         t.remark = obj.optString("remark");
         t.status = obj.optString("status");
         t.createTime = obj.optString("createTime");
+        t.lat = obj.optDouble("lat", 0);
+        t.lng = obj.optDouble("lng", 0);
+        t.mode = obj.optString("mode", "normal");
+        t.expireAt = obj.optString("expireAt", "");
         return t;
     }
 
@@ -75,6 +87,92 @@ public class Trip {
             return "明天出发";
         }
         return days + " 天后出发";
+    }
+
+
+    /** 是否即刻拼行程 */
+    public boolean isInstant() {
+        return "instant".equals(mode);
+    }
+
+    /** 距你多远：没有坐标时返回空字符串，调用方直接隐藏 */
+    public String getDistanceText(double myLat, double myLng) {
+        double meters = distanceMeters(myLat, myLng);
+        if (meters < 0) {
+            return "";
+        }
+        if (meters < 1000) {
+            return "距你 " + (Math.round(meters / 10.0) * 10) + " 米";
+        }
+        return String.format(Locale.CHINA, "距你 %.1f 公里", meters / 1000.0);
+    }
+
+    /** 两点间距离（米），任意一方没有坐标时返回 -1 */
+    public double distanceMeters(double myLat, double myLng) {
+        if (lat == 0 || lng == 0 || myLat == 0 || myLng == 0) {
+            return -1;
+        }
+        double r = 6371000.0;
+        double dLat = Math.toRadians(lat - myLat);
+        double dLng = Math.toRadians(lng - myLng);
+        double a = Math.sin(dLat / 2) * Math.sin(dLat / 2)
+                + Math.cos(Math.toRadians(myLat)) * Math.cos(Math.toRadians(lat))
+                * Math.sin(dLng / 2) * Math.sin(dLng / 2);
+        return 2 * r * Math.asin(Math.min(1, Math.sqrt(a)));
+    }
+
+    /** 即刻拼还剩多久失效，形如「还剩 08:12」；已失效或不是即刻拼返回空串 */
+    public String getExpireCountdownText() {
+        long left = expireMillis() - System.currentTimeMillis();
+        if (left <= 0) {
+            return "";
+        }
+        long mm = left / 60000L;
+        long ss = (left % 60000L) / 1000L;
+        return String.format(Locale.CHINA, "还剩 %02d:%02d", mm, ss);
+    }
+
+    /** 是否已经超过失效时间 */
+    public boolean isExpired() {
+        long t = expireMillis();
+        return t > 0 && t <= System.currentTimeMillis();
+    }
+
+    private long expireMillis() {
+        if (expireAt == null || expireAt.isEmpty()) {
+            return 0;
+        }
+        try {
+            return java.time.OffsetDateTime.parse(expireAt).toInstant().toEpochMilli();
+        } catch (Exception ignored) {
+        }
+        try {
+            return java.time.LocalDateTime.parse(expireAt)
+                    .atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli();
+        } catch (Exception ignored) {
+        }
+        try {
+            return new SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.CHINA).parse(expireAt)
+                    .getTime();
+        } catch (Exception ignored) {
+        }
+        return 0;
+    }
+
+    public double getLat() {
+        return lat;
+    }
+
+    public double getLng() {
+        return lng;
+    }
+
+    public String getMode() {
+        return mode;
+    }
+
+    public String getExpireAt() {
+        return expireAt;
     }
 
     public Integer getTripId() {

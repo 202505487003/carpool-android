@@ -44,6 +44,8 @@ public class TripDetailActivity extends AppCompatActivity {
     private TextView tvRemark;
     private TextView tvFullTip;
     private Button btnJoin;
+    /** 申请正在提交中：防连点重复申请 */
+    private boolean applying = false;
     private Button btnRate;
     private TextView tvOwner;
     private Trip trip;
@@ -90,6 +92,14 @@ public class TripDetailActivity extends AppCompatActivity {
             Toast.makeText(this, "请先登录", Toast.LENGTH_SHORT).show();
             return;
         }
+        if (applying) {
+            return;
+        }
+        // 自己发的行程，自己不能报名
+        if (trip.getUserId() != null && trip.getUserId() == userId) {
+            Toast.makeText(this, "这是你自己发的行程，不能报名", Toast.LENGTH_SHORT).show();
+            return;
+        }
         JSONObject body = new JSONObject();
         try {
             body.put("tripId", trip.getTripId());
@@ -101,11 +111,20 @@ public class TripDetailActivity extends AppCompatActivity {
         } catch (JSONException ignored) {
         }
 
+        applying = true;
+        btnJoin.setEnabled(false);
+        btnJoin.setText("提交中…");
+
         HttpUtil.postJson("/api/booking/apply", body.toString(), new Callback() {
             @Override
             public void onFailure(Call call, IOException e) {
-                runOnUiThread(() -> Toast.makeText(TripDetailActivity.this,
-                        "申请失败：" + e.getMessage(), Toast.LENGTH_LONG).show());
+                runOnUiThread(() -> {
+                    applying = false;
+                    btnJoin.setEnabled(true);
+                    btnJoin.setText("我要拼车");
+                    Toast.makeText(TripDetailActivity.this,
+                            "申请失败：" + e.getMessage(), Toast.LENGTH_LONG).show();
+                });
             }
 
             @Override
@@ -115,8 +134,12 @@ public class TripDetailActivity extends AppCompatActivity {
                     JSONObject json = new JSONObject(resp);
                     if (json.optInt("code", -1) != 200) {
                         String msg = json.optString("msg");
-                        runOnUiThread(() -> Toast.makeText(TripDetailActivity.this,
-                                msg, Toast.LENGTH_LONG).show());
+                        runOnUiThread(() -> {
+                            applying = false;
+                            btnJoin.setEnabled(true);
+                            btnJoin.setText("我要拼车");
+                            Toast.makeText(TripDetailActivity.this, msg, Toast.LENGTH_LONG).show();
+                        });
                         return;
                     }
                     runOnUiThread(() -> {
@@ -298,12 +321,22 @@ public class TripDetailActivity extends AppCompatActivity {
                                     || trip.getSeatLeft() <= 0;
                             tvFullTip.setVisibility(full ? View.VISIBLE : View.GONE);
                             // 有空位才能申请；满了按钮直接锁掉，不再排队候补
-                            btnJoin.setEnabled(!full);
                             int seats = trip.getSeatLeft() == null ? 0 : trip.getSeatLeft();
-                            btnJoin.setText(full ? "已满，暂时不能申请"
-                                    : "我要拼车（还需 " + seats + " 人同行）");
+                            boolean isOwner = trip.getUserId() != null
+                                    && trip.getUserId() == SpUtil.getUserId(TripDetailActivity.this);
+                            if (isOwner) {
+                                // 自己发的行程：不给报名入口，避免“自己拼自己”
+                                btnJoin.setEnabled(false);
+                                btnJoin.setText("这是你自己发的行程");
+                            } else {
+                                // 有空位才能申请；满了按钮直接锁掉，不再排队候补
+                                btnJoin.setEnabled(!full);
+                                btnJoin.setText(full ? "已满，暂时不能申请"
+                                        : "我要拼车（还需 " + seats + " 人同行）");
+                            }
+                            boolean dim = full || isOwner;
                             btnJoin.setBackgroundTintList(android.content.res.ColorStateList.valueOf(
-                                    getColor(full ? R.color.muted : R.color.primary)));
+                                    getColor(dim ? R.color.muted : R.color.primary)));
                             loadExtra();
                         });
                     } else {

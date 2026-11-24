@@ -10,7 +10,7 @@
     <TextView
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_marginTop="80dp"
+        android:layout_marginTop="64dp"
         android:text="@string/app_name"
         android:textColor="@color/primary"
         android:textSize="34sp"
@@ -28,10 +28,22 @@
         android:id="@+id/et_phone"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="40dp"
+        android:layout_marginTop="36dp"
         android:background="@drawable/bg_edit"
         android:hint="手机号"
         android:inputType="phone"
+        android:maxLines="1"
+        android:padding="14dp"
+        android:textSize="16sp" />
+
+    <EditText
+        android:id="@+id/et_password"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="16dp"
+        android:background="@drawable/bg_edit"
+        android:hint="密码（至少 6 位）"
+        android:inputType="textPassword"
         android:maxLines="1"
         android:padding="14dp"
         android:textSize="16sp" />
@@ -42,7 +54,7 @@
         android:layout_height="wrap_content"
         android:layout_marginTop="16dp"
         android:background="@drawable/bg_edit"
-        android:hint="学号 / 工号"
+        android:hint="学号 / 工号（注册时填，登录可空）"
         android:inputType="text"
         android:maxLines="1"
         android:padding="14dp"
@@ -52,18 +64,38 @@
         android:id="@+id/btn_login"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="28dp"
+        android:layout_marginTop="24dp"
         android:backgroundTint="@color/primary"
-        android:text="注册 / 登录"
+        android:text="登录"
         android:textColor="#FFFFFF"
         android:textSize="16sp" />
+
+    <Button
+        android:id="@+id/btn_register"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="10dp"
+        android:backgroundTint="#EEF3FF"
+        android:text="注册新账号"
+        android:textColor="@color/primary"
+        android:textSize="16sp" />
+
+    <TextView
+        android:id="@+id/tv_forgot"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="16dp"
+        android:padding="8dp"
+        android:text="忘记密码？"
+        android:textColor="@color/primary"
+        android:textSize="14sp" />
 
     <TextView
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_marginTop="24dp"
+        android:layout_marginTop="20dp"
         android:gravity="center"
-        android:text="MVP 版本学号为表单模拟校验，不对接学校官方身份接口\n本平台仅信息撮合，不参与运输，不提供线上支付"
+        android:text="学号为表单模拟校验，不对接学校官方身份接口\n本平台仅信息撮合，不参与运输，不提供线上支付"
         android:textColor="#AAAAAA"
         android:textSize="12sp" />
 

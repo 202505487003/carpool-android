@@ -3,6 +3,9 @@
 
     <!-- 访问后端接口需要网络权限 -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- 附近 · 即刻拼需要定位：只用于计算「距你多远」，不上传持续位置 -->
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
 
     <application
         android:allowBackup="true"
@@ -22,6 +25,21 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- 忘记密码：学号 + 原手机号 → 设新密码 -->
+        <activity
+            android:name=".ResetActivity"
+            android:exported="false" />
+
+        <!-- 修改密码：登录后，用原密码换新密码 -->
+        <activity
+            android:name=".ChangePasswordActivity"
+            android:exported="false" />
+
+        <!-- 换绑手机号：学号不变，只换 phone -->
+        <activity
+            android:name=".RebindActivity"
+            android:exported="false" />
 
         <!-- 首页：行程列表 -->
         <activity
@@ -46,6 +64,11 @@
         <!-- 信用评价：1~5 星 + 标签 + 文字 -->
         <activity
             android:name=".RateActivity"
+            android:exported="false" />
+
+        <!-- 附近 · 即刻就走：只显示 15 分钟内出发的即刻拼 -->
+        <activity
+            android:name=".NearbyActivity"
             android:exported="false" />
 
         <!-- 拼车申请：车主同意 / 拒绝 / 移除，候补自动递补 -->

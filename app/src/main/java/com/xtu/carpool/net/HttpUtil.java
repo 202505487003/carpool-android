@@ -102,6 +102,17 @@ public class HttpUtil {
             });
             return;
         }
+        if (url.startsWith("/api/trip/instant")) {
+            runCloud(callback, new CloudTask() {
+                @Override
+                public String run() throws IOException {
+                    // 只取即刻拼的行程；距离与是否失效由客户端计算，避免云端做地理运算
+                    String body = cloudGet("/trip?status=neq.deleted&mode=eq.instant&order=departTime.asc");
+                    return ok(parseArr(body));
+                }
+            });
+            return;
+        }
         if (url.startsWith("/api/trip/") && !url.startsWith("/api/trip/extra")) {
             final String tripId = url.substring("/api/trip/".length());
             runCloud(callback, new CloudTask() {
@@ -175,6 +186,30 @@ public class HttpUtil {
             runCloud(callback, loginTask(json));
             return;
         }
+        if ("/api/user/forgot".equals(url)) {
+            runCloud(callback, forgotTask(json));
+            return;
+        }
+        if ("/api/user/reset".equals(url)) {
+            runCloud(callback, resetTask(json));
+            return;
+        }
+        if ("/api/user/rebind".equals(url)) {
+            runCloud(callback, rebindTask(json));
+            return;
+        }
+        if ("/api/user/sendcode".equals(url)) {
+            runCloud(callback, sendCodeTask(json));
+            return;
+        }
+        if ("/api/user/resetbycode".equals(url)) {
+            runCloud(callback, resetByCodeTask(json));
+            return;
+        }
+        if ("/api/user/changepwd".equals(url)) {
+            runCloud(callback, changePwdTask(json));
+            return;
+        }
         if ("/api/trip/publish".equals(url)) {
             runCloud(callback, publishTask(json));
             return;
@@ -210,9 +245,24 @@ public class HttpUtil {
             @Override
             public String run() throws IOException {
                 JSONObject in = parseObj(json);
+                String phone = in.optString("phone");
+                String stuId = in.optString("stuId");
+                String password = in.optString("password");
+                if (phone.isEmpty() || stuId.isEmpty() || password.isEmpty()) {
+                    return fail(400, "手机号、学号、密码都要填");
+                }
+                // 学号唯一：同一个学号只能有一个账号，换手机号走「换绑」
+                JSONArray sameStu = parseArr(cloudGet("/appuser?stuId=eq." + enc(stuId)
+                        + "&select=userId"));
+                if (sameStu.length() > 0) {
+                    return fail(400, "这个学号已经注册过了：用原手机号登录；"
+                            + "换了手机号，可以在登录后到「我的」里换绑");
+                }
+
                 JSONObject row = new JSONObject();
-                put(row, "phone", in.optString("phone"));
-                put(row, "stuId", in.optString("stuId"));
+                put(row, "phone", phone);
+                put(row, "stuId", stuId);
+                put(row, "password", password);
 
                 Response resp = cloudWrite("POST", "/appuser", row.toString());
                 int code = resp.code();
@@ -238,14 +288,273 @@ public class HttpUtil {
             public String run() throws IOException {
                 JSONObject in = parseObj(json);
                 String phone = enc(in.optString("phone"));
-                String stuId = enc(in.optString("stuId"));
+                String password = in.optString("password");
+                if (in.optString("phone").isEmpty()) {
+                    return fail(400, "请输入手机号");
+                }
                 JSONArray arr = parseArr(cloudGet("/appuser?phone=eq." + phone
-                        + "&stuId=eq." + stuId + "&select=userId"));
+                        + "&select=userId,password,stuId"));
                 if (arr.length() == 0) {
-                    return fail(400, "手机号或学号不正确");
+                    return fail(400, "这个手机号还没注册过，先点「注册新账号」");
                 }
                 JSONObject row = arr.optJSONObject(0);
-                return ok(row == null ? -1 : row.optInt("userId", -1));
+                if (row == null) {
+                    return fail(400, "这个手机号还没注册过，先点「注册新账号」");
+                }
+                String saved = row.optString("password");
+                if (saved == null || saved.isEmpty()) {
+                    return fail(400, "这个账号还没设过密码，点「忘记密码」设置一次再登录");
+                }
+                if (!saved.equals(password)) {
+                    return fail(400, "密码不对，再试一次；忘了就点「忘记密码」");
+                }
+                return ok(row.optInt("userId", -1));
+            }
+        };
+    }
+
+    /** 忘记密码第 1 步：学号 + 原手机号能否对上 */
+    private static CloudTask forgotTask(final String json) {
+        return new CloudTask() {
+            @Override
+            public String run() throws IOException {
+                JSONObject in = parseObj(json);
+                String stuId = in.optString("stuId");
+                String phone = in.optString("phone");
+                JSONArray arr = parseArr(cloudGet("/appuser?stuId=eq." + enc(stuId)
+                        + "&select=userId,phone"));
+                if (arr.length() == 0) {
+                    return fail(400, "这个学号还没注册过");
+                }
+                JSONObject row = arr.optJSONObject(0);
+                String saved = row == null ? "" : row.optString("phone");
+                if (!saved.equals(phone)) {
+                    return fail(400, "学号和手机号对不上，确认一下原手机号");
+                }
+                JSONObject data = new JSONObject();
+                put(data, "userId", row.optInt("userId", -1));
+                put(data, "maskedPhone", mask(saved));
+                return ok(data);
+            }
+        };
+    }
+
+    /** 忘记密码第 2 步：校验通过后直接改密码 */
+    private static CloudTask resetTask(final String json) {
+        return new CloudTask() {
+            @Override
+            public String run() throws IOException {
+                JSONObject in = parseObj(json);
+                String stuId = in.optString("stuId");
+                String phone = in.optString("phone");
+                String newPassword = in.optString("newPassword");
+                if (newPassword.isEmpty()) {
+                    return fail(400, "新密码不能为空");
+                }
+                JSONArray arr = parseArr(cloudGet("/appuser?stuId=eq." + enc(stuId)
+                        + "&select=userId,phone"));
+                if (arr.length() == 0) {
+                    return fail(400, "这个学号还没注册过");
+                }
+                JSONObject row = arr.optJSONObject(0);
+                String saved = row == null ? "" : row.optString("phone");
+                if (!saved.equals(phone)) {
+                    return fail(400, "学号和手机号对不上");
+                }
+                JSONObject patch = new JSONObject();
+                put(patch, "password", newPassword);
+                Response resp = cloudWrite("PATCH", "/appuser?stuId=eq." + enc(stuId),
+                        patch.toString());
+                if (resp.code() >= 400) {
+                    return fail(400, "改密码失败：" + brief(readBody(resp)));
+                }
+                readBody(resp);
+                return ok("密码已改，用新密码登录");
+            }
+        };
+    }
+
+    /** 换绑手机号：校验学号 + 当前密码，再把 phone 换掉，学号与历史数据都不动 */
+    private static CloudTask rebindTask(final String json) {
+        return new CloudTask() {
+            @Override
+            public String run() throws IOException {
+                JSONObject in = parseObj(json);
+                String userId = in.optString("userId");
+                String stuId = in.optString("stuId");
+                String password = in.optString("password");
+                String newPhone = in.optString("newPhone");
+                if (newPhone.isEmpty()) {
+                    return fail(400, "新手机号不能为空");
+                }
+                JSONArray arr = parseArr(cloudGet("/appuser?userId=eq." + enc(userId)
+                        + "&select=userId,stuId,password,phone"));
+                if (arr.length() == 0) {
+                    return fail(400, "账号不存在，退出后重新登录");
+                }
+                JSONObject row = arr.optJSONObject(0);
+                if (!stuId.equals(row.optString("stuId"))) {
+                    return fail(400, "学号不对，换绑只改手机号，学号不能改");
+                }
+                if (!password.equals(row.optString("password"))) {
+                    return fail(400, "当前密码不对，确认后再试");
+                }
+                // 新手机号不能被别人占用
+                JSONArray used = parseArr(cloudGet("/appuser?phone=eq." + enc(newPhone)
+                        + "&select=userId"));
+                if (used.length() > 0) {
+                    JSONObject other = used.optJSONObject(0);
+                    if (other != null && other.optInt("userId", -1) != row.optInt("userId", -1)) {
+                        return fail(400, "这个手机号已经绑在别的账号上了");
+                    }
+                }
+                JSONObject patch = new JSONObject();
+                put(patch, "phone", newPhone);
+                Response resp = cloudWrite("PATCH", "/appuser?userId=eq." + enc(userId),
+                        patch.toString());
+                if (resp.code() >= 400) {
+                    return fail(400, "换绑失败：" + brief(readBody(resp)));
+                }
+                readBody(resp);
+                return ok("换绑成功");
+            }
+        };
+    }
+
+    /** 忘记密码：把 6 位验证码写进 sms_code（本版没有短信网关，验证码直接返回给 APP 显示） */
+    private static CloudTask sendCodeTask(final String json) {
+        return new CloudTask() {
+            @Override
+            public String run() throws IOException {
+                JSONObject in = parseObj(json);
+                String stuId = in.optString("stuId");
+                String phone = in.optString("phone");
+                if (stuId.isEmpty() || phone.isEmpty()) {
+                    return fail(400, "学号和手机号都要填");
+                }
+                JSONArray arr = parseArr(cloudGet("/appuser?stuId=eq." + enc(stuId)
+                        + "&select=userId,phone"));
+                if (arr.length() == 0) {
+                    return fail(400, "这个学号还没注册过");
+                }
+                JSONObject row = arr.optJSONObject(0);
+                String saved = row == null ? "" : row.optString("phone");
+                if (!saved.equals(phone)) {
+                    return fail(400, "学号和手机号对不上，确认一下原手机号");
+                }
+
+                String code = String.format("%06d",
+                        new java.util.Random().nextInt(1000000));
+                long expireMs = System.currentTimeMillis() + 5 * 60 * 1000L;
+
+                JSONObject row2 = new JSONObject();
+                put(row2, "phone", phone);
+                put(row2, "code", code);
+                put(row2, "expire_ms", expireMs);
+                put(row2, "used", false);
+                Response resp = cloudWrite("POST", "/sms_code", row2.toString());
+                int httpCode = resp.code();
+                String body = readBody(resp);
+                if (httpCode >= 400) {
+                    return fail(400, "验证码生成失败：" + brief(body));
+                }
+
+                JSONObject data = new JSONObject();
+                put(data, "code", code);
+                put(data, "expireMs", expireMs);
+                put(data, "maskedPhone", mask(saved));
+                return ok(data);
+            }
+        };
+    }
+
+    /** 忘记密码：手机号 + 验证码 校验通过就改密码，验证码只能用一次 */
+    private static CloudTask resetByCodeTask(final String json) {
+        return new CloudTask() {
+            @Override
+            public String run() throws IOException {
+                JSONObject in = parseObj(json);
+                String phone = in.optString("phone");
+                String code = in.optString("code");
+                String newPassword = in.optString("newPassword");
+                if (phone.isEmpty() || code.isEmpty()) {
+                    return fail(400, "手机号和验证码都要填");
+                }
+                if (newPassword.isEmpty()) {
+                    return fail(400, "新密码不能为空");
+                }
+
+                JSONArray codes = parseArr(cloudGet("/sms_code?phone=eq." + enc(phone)
+                        + "&used=eq.false&order=id.desc&limit=1&select=id,code,expire_ms"));
+                if (codes.length() == 0) {
+                    return fail(400, "还没有验证码，先点「获取验证码」");
+                }
+                JSONObject c = codes.optJSONObject(0);
+                if (c == null || !code.equals(c.optString("code"))) {
+                    return fail(400, "验证码不对，重新输入");
+                }
+                if (System.currentTimeMillis() > c.optLong("expire_ms", 0)) {
+                    return fail(400, "验证码已过期（5 分钟有效），重新获取");
+                }
+
+                JSONObject patch = new JSONObject();
+                put(patch, "password", newPassword);
+                Response resp = cloudWrite("PATCH", "/appuser?phone=eq." + enc(phone),
+                        patch.toString());
+                int httpCode = resp.code();
+                String body = readBody(resp);
+                if (httpCode >= 400) {
+                    return fail(400, "改密码失败：" + brief(body));
+                }
+
+                // 验证码立即作废，防止被重复使用
+                JSONObject used = new JSONObject();
+                put(used, "used", true);
+                readBody(cloudWrite("PATCH", "/sms_code?id=eq." + c.optLong("id", 0),
+                        used.toString()));
+                return ok("密码已改，请用新密码重新登录");
+            }
+        };
+    }
+
+    /** 登录后改密码：原密码对上才能改 */
+    private static CloudTask changePwdTask(final String json) {
+        return new CloudTask() {
+            @Override
+            public String run() throws IOException {
+                JSONObject in = parseObj(json);
+                String userId = in.optString("userId");
+                String oldPassword = in.optString("oldPassword");
+                String newPassword = in.optString("newPassword");
+                if (newPassword.length() < 6) {
+                    return fail(400, "新密码至少 6 位");
+                }
+                if (newPassword.equals(oldPassword)) {
+                    return fail(400, "新密码和原密码一样，换一个");
+                }
+                JSONArray arr = parseArr(cloudGet("/appuser?userId=eq." + enc(userId)
+                        + "&select=userId,password"));
+                if (arr.length() == 0) {
+                    return fail(400, "账号不存在，退出后重新登录");
+                }
+                JSONObject row = arr.optJSONObject(0);
+                String saved = row == null ? "" : row.optString("password");
+                if (saved == null || saved.isEmpty()) {
+                    return fail(400, "这个账号还没设过密码，用「忘记密码」设一个");
+                }
+                if (!saved.equals(oldPassword)) {
+                    return fail(400, "原密码不对");
+                }
+                JSONObject patch = new JSONObject();
+                put(patch, "password", newPassword);
+                Response resp = cloudWrite("PATCH", "/appuser?userId=eq." + enc(userId),
+                        patch.toString());
+                int httpCode = resp.code();
+                String body = readBody(resp);
+                if (httpCode >= 400) {
+                    return fail(400, "改密码失败：" + brief(body));
+                }
+                return ok("密码已更新");
             }
         };
     }
@@ -275,6 +584,22 @@ public class HttpUtil {
                 put(row, "contact", in.optString("contact"));
                 put(row, "remark", in.optString("remark"));
                 put(row, "status", "normal");
+
+                // 即刻拼：多写经纬度与失效时间，普通行程这两项留空
+                String mode = in.optString("mode", "normal");
+                put(row, "mode", "instant".equals(mode) ? "instant" : "normal");
+                if ("instant".equals(mode)) {
+                    double lat = in.optDouble("lat", 0);
+                    double lng = in.optDouble("lng", 0);
+                    if (lat != 0 && lng != 0) {
+                        put(row, "lat", lat);
+                        put(row, "lng", lng);
+                    }
+                    String expireAt = in.optString("expireAt", "");
+                    if (!expireAt.isEmpty()) {
+                        put(row, "expireAt", expireAt);
+                    }
+                }
 
                 Response resp = cloudWrite("POST", "/trip", row.toString());
                 int code = resp.code();
@@ -692,6 +1017,13 @@ public class HttpUtil {
             }
         }
         return sb.toString();
+    }
+
+    private static String mask(String phone) {
+        if (phone == null || phone.length() < 7) {
+            return phone == null ? "" : phone;
+        }
+        return phone.substring(0, 3) + "****" + phone.substring(phone.length() - 4);
     }
 
     private static String brief(String body) {
