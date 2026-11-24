@@ -34,6 +34,11 @@ public class TripAdapter extends RecyclerView.Adapter<TripAdapter.Holder> {
         void onFullClick(Trip trip);
     }
 
+    /** 到达 / 提醒付款：由宿主页面按行程状态决定做哪件事 */
+    public interface OnArriveClickListener {
+        void onArriveClick(Trip trip);
+    }
+
     public interface OnDeleteClickListener {
         void onDeleteClick(Trip trip);
     }
@@ -45,6 +50,7 @@ public class TripAdapter extends RecyclerView.Adapter<TripAdapter.Holder> {
     private OnItemClickListener onItemClickListener;
     private OnFullClickListener onFullClickListener;
     private OnDeleteClickListener onDeleteClickListener;
+    private OnArriveClickListener onArriveClickListener;
 
     public TripAdapter(Context context) {
         this.context = context;
@@ -70,6 +76,10 @@ public class TripAdapter extends RecyclerView.Adapter<TripAdapter.Holder> {
         this.onFullClickListener = listener;
     }
 
+    public void setOnArriveClickListener(OnArriveClickListener listener) {
+        this.onArriveClickListener = listener;
+    }
+
     public void setOnDeleteClickListener(OnDeleteClickListener listener) {
         this.onDeleteClickListener = listener;
     }
@@ -86,8 +96,21 @@ public class TripAdapter extends RecyclerView.Adapter<TripAdapter.Holder> {
         Trip trip = data.get(position);
 
         holder.tvRoute.setText(trip.getStartPlace() + " → " + trip.getEndPlace());
-        holder.tvTime.setText("出发时间：" + trip.getDepartTime());
-        holder.tvSeat.setText("仍需同行人数：" + trip.getSeatLeft());
+        String timeText = "出发时间：" + trip.getDepartTime();
+        if (!TextUtils.isEmpty(trip.getArrivedTime())) {
+            timeText = timeText + " · 已到达 " + trip.getArrivedTime();
+        }
+        holder.tvTime.setText(timeText);
+        String seatText = "仍需同行人数：" + trip.getSeatLeft();
+        String priceText = trip.priceText();
+        if (!TextUtils.isEmpty(priceText)) {
+            seatText = seatText + " · " + priceText;
+        }
+        String settleText = trip.settleText();
+        if (!TextUtils.isEmpty(settleText)) {
+            seatText = seatText + " · " + settleText;
+        }
+        holder.tvSeat.setText(seatText);
 
         // 倒计时标签：离出发越近颜色越醒目
         String left = trip.getCountdownText();
@@ -129,6 +152,17 @@ public class TripAdapter extends RecyclerView.Adapter<TripAdapter.Holder> {
                 onItemClickListener.onItemClick(trip);
             }
         });
+        boolean arrived = trip.isArrived();
+        holder.btnArrive.setVisibility(isMine ? View.VISIBLE : View.GONE);
+        holder.btnArrive.setText(arrived ? "提醒付款" : "已到达");
+        holder.btnArrive.setBackgroundTintList(android.content.res.ColorStateList.valueOf(
+                ContextCompat.getColor(context, arrived ? R.color.accent : R.color.primary)));
+        holder.btnArrive.setOnClickListener(v -> {
+            if (onArriveClickListener != null) {
+                onArriveClickListener.onArriveClick(trip);
+            }
+        });
+
         holder.btnFull.setOnClickListener(v -> {
             if (onFullClickListener != null) {
                 onFullClickListener.onFullClick(trip);
@@ -156,6 +190,7 @@ public class TripAdapter extends RecyclerView.Adapter<TripAdapter.Holder> {
         TextView tvLeft;
         Button btnFull;
         Button btnDelete;
+        Button btnArrive;
 
         Holder(@NonNull View itemView) {
             super(itemView);
@@ -167,6 +202,7 @@ public class TripAdapter extends RecyclerView.Adapter<TripAdapter.Holder> {
             tvLeft = itemView.findViewById(R.id.tv_left);
             btnFull = itemView.findViewById(R.id.btn_full);
             btnDelete = itemView.findViewById(R.id.btn_delete);
+            btnArrive = itemView.findViewById(R.id.btn_arrive);
         }
     }
 }

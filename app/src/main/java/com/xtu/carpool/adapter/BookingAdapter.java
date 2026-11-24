@@ -26,6 +26,10 @@ public class BookingAdapter extends RecyclerView.Adapter<BookingAdapter.Holder> 
         void onHandle(Booking booking, String action);
     }
 
+    public interface OnConfirmPayListener {
+        void onConfirmPay(Booking booking);
+    }
+
     public interface OnRateListener {
         void onRate(Booking booking);
     }
@@ -34,6 +38,7 @@ public class BookingAdapter extends RecyclerView.Adapter<BookingAdapter.Holder> 
     private final List<Booking> data = new ArrayList<>();
     private OnHandleListener listener;
     private OnRateListener rateListener;
+    private OnConfirmPayListener confirmPayListener;
 
     public BookingAdapter(Context context) {
         this.context = context;
@@ -49,6 +54,10 @@ public class BookingAdapter extends RecyclerView.Adapter<BookingAdapter.Holder> 
 
     public void setOnHandleListener(OnHandleListener listener) {
         this.listener = listener;
+    }
+
+    public void setOnConfirmPayListener(OnConfirmPayListener listener) {
+        this.confirmPayListener = listener;
     }
 
     public void setOnRateListener(OnRateListener listener) {
@@ -68,7 +77,9 @@ public class BookingAdapter extends RecyclerView.Adapter<BookingAdapter.Holder> 
         holder.tvTrip.setText(info == null || info.isEmpty() ? "行程 #" + b.getTripId() : info);
         holder.tvContact.setText("申请人联系方式：" + (b.getContact() == null || b.getContact().isEmpty()
                 ? "未填写" : b.getContact()));
-        holder.tvStatus.setText(b.statusText());
+        holder.tvStatus.setText(accepted && !"unpaid".equals(b.getPayStatus())
+                ? b.statusText() + " · " + b.payText()
+                : b.statusText());
 
         boolean pending = "pending".equals(b.getStatus());
         boolean accepted = "accepted".equals(b.getStatus());
@@ -76,6 +87,15 @@ public class BookingAdapter extends RecyclerView.Adapter<BookingAdapter.Holder> 
         holder.btnReject.setVisibility(pending ? View.VISIBLE : View.GONE);
         holder.btnRemove.setVisibility(accepted ? View.VISIBLE : View.GONE);
         holder.btnRate.setVisibility(accepted ? View.VISIBLE : View.GONE);
+        // 乘客说已转账，发起人来点确认收款
+        holder.btnConfirm.setVisibility(
+                accepted && "declared".equals(b.getPayStatus()) ? View.VISIBLE : View.GONE);
+        holder.btnConfirm.setOnClickListener(v -> {
+            if (confirmPayListener != null) {
+                confirmPayListener.onConfirmPay(b);
+            }
+        });
+
         holder.btnRate.setOnClickListener(v -> {
             if (rateListener != null) {
                 rateListener.onRate(b);
@@ -112,6 +132,7 @@ public class BookingAdapter extends RecyclerView.Adapter<BookingAdapter.Holder> 
         Button btnReject;
         Button btnRemove;
         Button btnRate;
+        Button btnConfirm;
 
         Holder(@NonNull View v) {
             super(v);
@@ -122,6 +143,7 @@ public class BookingAdapter extends RecyclerView.Adapter<BookingAdapter.Holder> 
             btnReject = v.findViewById(R.id.btn_b_reject);
             btnRemove = v.findViewById(R.id.btn_b_remove);
             btnRate = v.findViewById(R.id.btn_b_rate);
+            btnConfirm = v.findViewById(R.id.btn_b_confirm);
         }
     }
 }

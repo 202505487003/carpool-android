@@ -60,6 +60,32 @@
         android:clipToPadding="false"
         android:padding="8dp" />
 
+    <!-- 拼车记录：我发起的 / 我参与的 历史留痕 -->
+    <Button
+        android:id="@+id/btn_history"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginLeft="16dp"
+        android:layout_marginTop="8dp"
+        android:layout_marginRight="16dp"
+        android:backgroundTint="#EEF3FF"
+        android:text="拼车记录"
+        android:textColor="@color/primary"
+        android:textSize="15sp" />
+
+    <!-- 我拼的车：作为乘客看自己的申请与付款提醒 -->
+    <Button
+        android:id="@+id/btn_myjoin"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginLeft="16dp"
+        android:layout_marginTop="8dp"
+        android:layout_marginRight="16dp"
+        android:backgroundTint="#EEF3FF"
+        android:text="我拼的车"
+        android:textColor="@color/primary"
+        android:textSize="15sp" />
+
     <!-- 修改密码：登录状态下用原密码换新密码 -->
     <Button
         android:id="@+id/btn_changepwd"

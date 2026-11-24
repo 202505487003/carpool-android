@@ -85,7 +85,7 @@ public class HttpUtil {
                                 "{\"status\":\"deleted\"}");
                     } catch (IOException ignored) {
                     }
-                    String body = cloudGet("/trip?status=neq.deleted&order=departTime.asc");
+                    String body = cloudGet("/trip?status=neq.deleted&status=neq.arrived&order=departTime.asc");
                     return ok(parseArr(body));
                 }
             });
@@ -107,7 +107,7 @@ public class HttpUtil {
                 @Override
                 public String run() throws IOException {
                     // 只取即刻拼的行程；距离与是否失效由客户端计算，避免云端做地理运算
-                    String body = cloudGet("/trip?status=neq.deleted&mode=eq.instant&order=departTime.asc");
+                    String body = cloudGet("/trip?status=neq.deleted&status=neq.arrived&mode=eq.instant&order=departTime.asc");
                     return ok(parseArr(body));
                 }
             });
@@ -137,6 +137,19 @@ public class HttpUtil {
                     }
                     String body = cloudGet("/booking?tripId=in.(" + ids
                             + ")&status=neq.cancelled&order=bookingId.asc");
+                    return ok(parseArr(body));
+                }
+            });
+            return;
+        }
+        if (url.startsWith("/api/booking/mine")) {
+            final String userId = afterUserId(url);
+            runCloud(callback, new CloudTask() {
+                @Override
+                public String run() throws IOException {
+                    // 我作为乘客申请过的所有行程（被同意或待确认），含付款状态
+                    String body = cloudGet("/booking?userId=eq." + userId
+                            + "&status=neq.cancelled&order=bookingId.desc");
                     return ok(parseArr(body));
                 }
             });
@@ -216,6 +229,18 @@ public class HttpUtil {
         }
         if ("/api/trip/updateStatus".equals(url)) {
             runCloud(callback, updateStatusTask(json));
+            return;
+        }
+        if ("/api/trip/arrive".equals(url)) {
+            runCloud(callback, arriveTask(json));
+            return;
+        }
+        if ("/api/trip/remindPay".equals(url)) {
+            runCloud(callback, remindPayTask(json));
+            return;
+        }
+        if ("/api/booking/payStatus".equals(url)) {
+            runCloud(callback, payStatusTask(json));
             return;
         }
         if ("/api/booking/apply".equals(url)) {
@@ -559,6 +584,112 @@ public class HttpUtil {
         };
     }
 
+    /** 发起人确认到达 + 填这一趟每人实付金额，并一次性通知已同意的乘客 */
+    private static CloudTask arriveTask(final String json) {
+        return new CloudTask() {
+            @Override
+            public String run() throws IOException {
+                JSONObject in = parseObj(json);
+                int tripId = in.optInt("tripId", -1);
+                double finalPrice = in.optDouble("finalPrice", 0);
+                if (tripId <= 0) {
+                    return fail(400, "行程编号不合法");
+                }
+                if (finalPrice <= 0) {
+                    return fail(400, "请填每人应付金额（元）");
+                }
+
+                JSONObject patch = new JSONObject();
+                put(patch, "status", "arrived");
+                put(patch, "arrived_time", new SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.CHINA)
+                        .format(new Date()));
+                put(patch, "final_price", finalPrice);
+                Response resp = cloudWrite("PATCH", "/trip?tripId=eq." + tripId, patch.toString());
+                int httpCode = resp.code();
+                String body = readBody(resp);
+                if (httpCode >= 400) {
+                    return fail(400, "确认到达失败：" + brief(body));
+                }
+
+                // 通知：这一趟所有已同意的乘客都置为「已提醒付款」，并写入实付金额
+                JSONObject pay = new JSONObject();
+                put(pay, "pay_status", "reminded");
+                put(pay, "pay_amount", finalPrice);
+                Response resp2 = cloudWrite("PATCH",
+                        "/booking?tripId=eq." + tripId + "&status=eq.accepted", pay.toString());
+                int code2 = resp2.code();
+                String body2 = readBody(resp2);
+                if (code2 >= 400) {
+                    return fail(400, "通知乘客失败：" + brief(body2));
+                }
+                return ok("已确认到达，通知了乘客：每人付 " + finalPrice + " 元");
+            }
+        };
+    }
+
+    /** 发起人点「提醒付款」：把这一趟已同意的乘客全部置为 reminded，并写入应付金额 */
+    private static CloudTask remindPayTask(final String json) {
+        return new CloudTask() {
+            @Override
+            public String run() throws IOException {
+                JSONObject in = parseObj(json);
+                int tripId = in.optInt("tripId", -1);
+                if (tripId <= 0) {
+                    return fail(400, "行程编号不合法");
+                }
+                JSONObject trip = firstTrip(tripId);
+                if (trip == null) {
+                    return fail(400, "行程不存在或已删除");
+                }
+                double price = trip.optDouble("final_price", 0);
+                if (price <= 0) {
+                    return fail(400, "还没结算，先点「已到达」填每人应付");
+                }
+
+                JSONObject patch = new JSONObject();
+                put(patch, "pay_status", "reminded");
+                put(patch, "pay_amount", price);
+                Response resp = cloudWrite("PATCH",
+                        "/booking?tripId=eq." + tripId + "&status=eq.accepted", patch.toString());
+                int httpCode = resp.code();
+                String body = readBody(resp);
+                if (httpCode >= 400) {
+                    return fail(400, "提醒失败：" + brief(body));
+                }
+                return ok("已提醒乘客付 " + price + " 元");
+            }
+        };
+    }
+
+    /** 付款状态流转：乘客 declared（我已转账）/ 发起人 paid（确认收款） */
+    private static CloudTask payStatusTask(final String json) {
+        return new CloudTask() {
+            @Override
+            public String run() throws IOException {
+                JSONObject in = parseObj(json);
+                int bookingId = in.optInt("bookingId", -1);
+                String payStatus = in.optString("payStatus");
+                if (bookingId <= 0) {
+                    return fail(400, "申请编号不合法");
+                }
+                if (!"declared".equals(payStatus) && !"paid".equals(payStatus)) {
+                    return fail(400, "状态取值不合法");
+                }
+                JSONObject patch = new JSONObject();
+                put(patch, "pay_status", payStatus);
+                Response resp = cloudWrite("PATCH", "/booking?bookingId=eq." + bookingId,
+                        patch.toString());
+                int httpCode = resp.code();
+                String body = readBody(resp);
+                if (httpCode >= 400) {
+                    return fail(400, "操作失败：" + brief(body));
+                }
+                return ok("declared".equals(payStatus) ? "已标记为已转账，等发起人确认"
+                        : "已确认收款");
+            }
+        };
+    }
+
     private static CloudTask publishTask(final String json) {
         return new CloudTask() {
             @Override
@@ -584,6 +715,15 @@ public class HttpUtil {
                 put(row, "contact", in.optString("contact"));
                 put(row, "remark", in.optString("remark"));
                 put(row, "status", "normal");
+                // 大概价格区间（元），都没填就是算钱之外纯搭伴
+                double priceMin = in.optDouble("priceMin", 0);
+                double priceMax = in.optDouble("priceMax", 0);
+                if (priceMin > 0) {
+                    put(row, "price_min", priceMin);
+                }
+                if (priceMax > 0) {
+                    put(row, "price_max", priceMax);
+                }
 
                 // 即刻拼：多写经纬度与失效时间，普通行程这两项留空
                 String mode = in.optString("mode", "normal");
@@ -622,7 +762,8 @@ public class HttpUtil {
             public String run() throws IOException {
                 JSONObject in = parseObj(json);
                 String status = in.optString("status");
-                if (!"normal".equals(status) && !"full".equals(status) && !"deleted".equals(status)) {
+                if (!"normal".equals(status) && !"full".equals(status)
+                        && !"deleted".equals(status) && !"arrived".equals(status)) {
                     return fail(400, "状态取值不合法");
                 }
                 int tripId = in.optInt("tripId", -1);
@@ -632,6 +773,11 @@ public class HttpUtil {
 
                 JSONObject patch = new JSONObject();
                 put(patch, "status", status);
+                // 确认到达：记下到达时间，首页不再展示，已同意的乘客进入可付款状态
+                if ("arrived".equals(status)) {
+                    put(patch, "arrived_time", new SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.CHINA)
+                            .format(new Date()));
+                }
                 // 标记已满 => 座位清零；取消已满 => 先还 1 个座位（没有候补队列要递补）
                 if ("full".equals(status)) {
                     put(patch, "seatLeft", 0);

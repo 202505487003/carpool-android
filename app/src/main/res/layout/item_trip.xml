@@ -89,6 +89,18 @@
                 android:visibility="gone" />
 
             <Button
+                android:id="@+id/btn_arrive"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="10dp"
+                android:backgroundTint="@color/primary"
+                android:minWidth="0dp"
+                android:text="已到达"
+                android:textColor="#FFFFFF"
+                android:textSize="13sp"
+                android:visibility="gone" />
+
+            <Button
                 android:id="@+id/btn_delete"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"

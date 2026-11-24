@@ -2,7 +2,9 @@ package com.xtu.carpool;
 
 import android.content.Intent;
 import android.os.Bundle;
+import android.text.InputType;
 import android.widget.Button;
+import android.widget.EditText;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -64,6 +66,14 @@ public class MineActivity extends AppCompatActivity {
         adapter.setOnFullClickListener(trip ->
                 updateStatus(trip, "full".equals(trip.getStatus()) ? "normal" : "full"));
         adapter.setOnDeleteClickListener(trip -> updateStatus(trip, "deleted"));
+        // 未到达 -> 先填实付金额再确认到达；已到达 -> 重新提醒乘客付款
+        adapter.setOnArriveClickListener(trip -> {
+            if (trip.isArrived()) {
+                remindPay(trip);
+            } else {
+                askArrivePrice(trip);
+            }
+        });
         recyclerView.setAdapter(adapter);
 
         loadMine();
@@ -79,6 +89,16 @@ public class MineActivity extends AppCompatActivity {
             intent.putExtra("tripIds", tripIds);
             startActivity(intent);
         });
+
+        // 拼车记录：我发起的 / 我参与的 历史留痕
+        Button historyBtn = findViewById(R.id.btn_history);
+        historyBtn.setOnClickListener(v ->
+                startActivity(new Intent(this, HistoryActivity.class)));
+
+        // 我拼的车：作为乘客看自己的申请与付款提醒
+        Button myJoinBtn = findViewById(R.id.btn_myjoin);
+        myJoinBtn.setOnClickListener(v ->
+                startActivity(new Intent(this, MyJoinActivity.class)));
 
         // 换绑手机号：换了手机号但学号没变的同学走这里
         Button changePwdBtn = findViewById(R.id.btn_changepwd);
@@ -165,15 +185,19 @@ public class MineActivity extends AppCompatActivity {
             return;
         }
         int full = 0;
+        int arrived = 0;
         int seats = 0;
         for (Trip t : tripList) {
-            if ("full".equals(t.getStatus())) {
+            if (t.isArrived()) {
+                arrived++;
+            } else if ("full".equals(t.getStatus())) {
                 full++;
             } else if (t.getSeatLeft() != null && t.getSeatLeft() > 0) {
                 seats += t.getSeatLeft();
             }
         }
-        statView.setText("共 " + total + " 趟 · 已满 " + full + " 趟 · 还需 " + seats + " 人");
+        statView.setText("共 " + total + " 趟 · 已满 " + full + " 趟 · 已到达 "
+                + arrived + " 趟 · 还需 " + seats + " 人");
     }
 
     /** 修改状态：full 标记已满 / normal 取消已满 / deleted 逻辑删除 */
@@ -217,10 +241,119 @@ public class MineActivity extends AppCompatActivity {
         });
     }
 
+    /** 确认到达前先问一句：这趟每人实际付多少（发布时只是大概区间） */
+    private void askArrivePrice(Trip trip) {
+        final EditText input = new EditText(this);
+        input.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL);
+        double guess = trip.getPriceMax() > 0 ? trip.getPriceMax() : trip.getPriceMin();
+        if (guess > 0) {
+            input.setText(guess == Math.floor(guess) ? String.valueOf((long) guess)
+                    : String.valueOf(guess));
+            input.setSelection(input.getText().length());
+        }
+        String range = trip.priceText();
+        new AlertDialog.Builder(this)
+                .setTitle("确认已到达")
+                .setMessage((range.isEmpty() ? "" : "发布时写的大概是 " + range + "。\n\n")
+                        + "这趟每人实际要付多少？确认后会一次性通知这一趟所有已同意的乘客。")
+                .setView(input)
+                .setNegativeButton("取消", null)
+                .setPositiveButton("确认并通知", (dialog, which) -> {
+                    String text = input.getText().toString().trim();
+                    double price = 0;
+                    try {
+                        price = Double.parseDouble(text);
+                    } catch (NumberFormatException e) {
+                        price = 0;
+                    }
+                    if (price <= 0) {
+                        Toast.makeText(MineActivity.this,
+                                "请填每人应付金额（元）", Toast.LENGTH_SHORT).show();
+                        return;
+                    }
+                    doArrive(trip, price);
+                })
+                .show();
+    }
+
+    /** 确认到达 + 填实收金额 + 通知乘客 */
+    private void doArrive(Trip trip, double price) {
+        JSONObject body = new JSONObject();
+        try {
+            body.put("tripId", trip.getTripId());
+            body.put("finalPrice", price);
+        } catch (JSONException ignored) {
+        }
+        HttpUtil.postJson("/api/trip/arrive", body.toString(), new Callback() {
+            @Override
+            public void onFailure(Call call, IOException e) {
+                runOnUiThread(() -> Toast.makeText(MineActivity.this,
+                        "确认失败：" + e.getMessage(), Toast.LENGTH_LONG).show());
+            }
+
+            @Override
+            public void onResponse(Call call, Response response) throws IOException {
+                String resp = response.body().string();
+                try {
+                    JSONObject json = new JSONObject(resp);
+                    String msg = json.optString("msg");
+                    boolean succ = json.optInt("code", -1) == 200;
+                    runOnUiThread(() -> {
+                        Toast.makeText(MineActivity.this, msg, Toast.LENGTH_LONG).show();
+                        if (succ) {
+                            loadMine();
+                        }
+                    });
+                } catch (JSONException e) {
+                    runOnUiThread(() -> Toast.makeText(MineActivity.this,
+                            "数据解析失败", Toast.LENGTH_SHORT).show());
+                }
+            }
+        });
+    }
+
+    /** 提醒这一趟的所有乘客付款（金额取到达时填的实收金额） */
+    private void remindPay(Trip trip) {
+        JSONObject body = new JSONObject();
+        try {
+            body.put("tripId", trip.getTripId());
+        } catch (JSONException ignored) {
+        }
+        HttpUtil.postJson("/api/trip/remindPay", body.toString(), new Callback() {
+            @Override
+            public void onFailure(Call call, IOException e) {
+                runOnUiThread(() -> Toast.makeText(MineActivity.this,
+                        "提醒失败：" + e.getMessage(), Toast.LENGTH_LONG).show());
+            }
+
+            @Override
+            public void onResponse(Call call, Response response) throws IOException {
+                String resp = response.body().string();
+                try {
+                    JSONObject json = new JSONObject(resp);
+                    String msg = json.optString("msg");
+                    boolean succ = json.optInt("code", -1) == 200;
+                    runOnUiThread(() -> {
+                        Toast.makeText(MineActivity.this, msg, Toast.LENGTH_LONG).show();
+                        if (succ) {
+                            loadMine();
+                        }
+                    });
+                } catch (JSONException e) {
+                    runOnUiThread(() -> Toast.makeText(MineActivity.this,
+                            "数据解析失败", Toast.LENGTH_SHORT).show());
+                }
+            }
+        });
+    }
+
     /** 按目标状态给出提示文案 */
     private String toastOf(String status) {
         if ("full".equals(status)) {
             return "已标记为满员";
+        }
+        if ("arrived".equals(status)) {
+            return "已确认到达，可以去提醒乘客付款了";
         }
         if ("normal".equals(status)) {
             return "已取消满员，重新出现在首页";

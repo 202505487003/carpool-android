@@ -63,6 +63,7 @@ public class BookingActivity extends AppCompatActivity {
         adapter = new BookingAdapter(this);
         adapter.setData(list);
         adapter.setOnHandleListener(this::handle);
+        adapter.setOnConfirmPayListener(this::confirmPay);
         adapter.setOnRateListener(booking -> {
             Intent intent = new Intent(this, RateActivity.class);
             intent.putExtra("tripId", booking.getTripId());
@@ -167,6 +168,42 @@ public class BookingActivity extends AppCompatActivity {
                         }
                         Toast.makeText(BookingActivity.this, base, Toast.LENGTH_LONG).show();
                         load();
+                    });
+                } catch (JSONException e) {
+                    runOnUiThread(() -> Toast.makeText(BookingActivity.this,
+                            "数据解析失败", Toast.LENGTH_SHORT).show());
+                }
+            }
+        });
+    }
+
+    /** 发起人确认收到钱：把这条申请置为 paid */
+    private void confirmPay(Booking booking) {
+        JSONObject body = new JSONObject();
+        try {
+            body.put("bookingId", booking.getBookingId());
+            body.put("payStatus", "paid");
+        } catch (JSONException ignored) {
+        }
+        HttpUtil.postJson("/api/booking/payStatus", body.toString(), new Callback() {
+            @Override
+            public void onFailure(Call call, IOException e) {
+                runOnUiThread(() -> Toast.makeText(BookingActivity.this,
+                        "操作失败：" + e.getMessage(), Toast.LENGTH_LONG).show());
+            }
+
+            @Override
+            public void onResponse(Call call, Response response) throws IOException {
+                String resp = response.body().string();
+                try {
+                    JSONObject json = new JSONObject(resp);
+                    String msg = json.optString("msg");
+                    boolean succ = json.optInt("code", -1) == 200;
+                    runOnUiThread(() -> {
+                        Toast.makeText(BookingActivity.this, msg, Toast.LENGTH_LONG).show();
+                        if (succ) {
+                            load();
+                        }
                     });
                 } catch (JSONException e) {
                     runOnUiThread(() -> Toast.makeText(BookingActivity.this,

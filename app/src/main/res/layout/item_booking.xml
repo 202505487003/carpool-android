@@ -79,6 +79,18 @@
             android:visibility="gone" />
 
         <Button
+            android:id="@+id/btn_b_confirm"
+            android:layout_width="0dp"
+            android:layout_height="40dp"
+            android:layout_marginStart="8dp"
+            android:layout_weight="1"
+            android:backgroundTint="@color/primary"
+            android:text="确认收款"
+            android:textColor="#FFFFFF"
+            android:textSize="14sp"
+            android:visibility="gone" />
+
+        <Button
             android:id="@+id/btn_b_remove"
             android:layout_width="0dp"
             android:layout_height="40dp"

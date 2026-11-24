@@ -15,6 +15,10 @@ public class Booking {
     private String tripInfo;
     private String status;
     private String createTime;
+    /** unpaid 未提醒 / reminded 已提醒待转账 / declared 乘客说已转 / paid 发起人已确认收款 */
+    private String payStatus = "unpaid";
+    /** 应付金额（发起人设置的人均分摊） */
+    private double payAmount = 0;
 
     public static Booking fromJson(JSONObject obj) {
         Booking b = new Booking();
@@ -25,6 +29,8 @@ public class Booking {
         b.tripInfo = obj.optString("tripInfo");
         b.status = obj.optString("status", "pending");
         b.createTime = obj.optString("createTime");
+        b.payStatus = obj.optString("pay_status", "unpaid");
+        b.payAmount = obj.optDouble("pay_amount", 0);
         return b;
     }
 
@@ -73,5 +79,40 @@ public class Booking {
 
     public String getCreateTime() {
         return createTime;
+    }
+
+    public String getPayStatus() {
+        return payStatus;
+    }
+
+    public double getPayAmount() {
+        return payAmount;
+    }
+
+    /** 付款状态中文，给卡片用 */
+    public String payText() {
+        if (payStatus == null || "unpaid".equals(payStatus)) {
+            return "待发起人提醒付款";
+        }
+        if ("reminded".equals(payStatus)) {
+            return "请付 " + trimAmount(payAmount) + " 元给发起人";
+        }
+        if ("declared".equals(payStatus)) {
+            return "你已转账，等发起人确认";
+        }
+        if ("paid".equals(payStatus)) {
+            return "已收款，交易完成";
+        }
+        return "";
+    }
+
+    private static String trimAmount(double v) {
+        if (v <= 0) {
+            return "0";
+        }
+        if (v == Math.floor(v)) {
+            return String.valueOf((long) v);
+        }
+        return String.format(java.util.Locale.CHINA, "%.2f", v);
     }
 }

@@ -31,6 +31,16 @@
             android:name=".ResetActivity"
             android:exported="false" />
 
+        <!-- 拼车记录：我发起的 / 我参与的 -->
+        <activity
+            android:name=".HistoryActivity"
+            android:exported="false" />
+
+        <!-- 我拼的车：乘客侧看申请与付款提醒 -->
+        <activity
+            android:name=".MyJoinActivity"
+            android:exported="false" />
+
         <!-- 修改密码：登录后，用原密码换新密码 -->
         <activity
             android:name=".ChangePasswordActivity"

@@ -31,6 +31,15 @@ public class Trip {
     private String mode = "normal";
     /** 即刻拼的失效时间，ISO 时间字符串；空串表示不失效 */
     private String expireAt = "";
+    /** 人均分摊金额，0 表示没填（不涉及费用） */
+    private double price = 0;
+    /** 发起人确认到达的时间，空串表示还在路上 */
+    private String arrivedTime = "";
+    /** 发布时填的大概价格区间（元） */
+    private double priceMin = 0;
+    private double priceMax = 0;
+    /** 到达后发起人填的实收金额（元） */
+    private double finalPrice = 0;
 
     /** 从后端返回的 JSONObject 解析为 Trip 对象 */
     public static Trip fromJson(JSONObject obj) {
@@ -49,7 +58,69 @@ public class Trip {
         t.lng = obj.optDouble("lng", 0);
         t.mode = obj.optString("mode", "normal");
         t.expireAt = obj.optString("expireAt", "");
+        t.price = obj.optDouble("price", 0);
+        t.arrivedTime = obj.optString("arrived_time", "");
+        t.priceMin = obj.optDouble("price_min", 0);
+        t.priceMax = obj.optDouble("price_max", 0);
+        t.finalPrice = obj.optDouble("final_price", 0);
         return t;
+    }
+
+    public double getPriceMin() {
+        return priceMin;
+    }
+
+    public double getPriceMax() {
+        return priceMax;
+    }
+
+    public double getFinalPrice() {
+        return finalPrice;
+    }
+
+    /** 卡片上的价格文案：区间用 8~15 元，单值用 约 10 元，没填返回空串 */
+    public String priceText() {
+        if (priceMin > 0 && priceMax > 0) {
+            if (priceMin == priceMax) {
+                return "约 " + num(priceMin) + " 元";
+            }
+            return num(Math.min(priceMin, priceMax)) + "~" + num(Math.max(priceMin, priceMax)) + " 元";
+        }
+        if (priceMin > 0) {
+            return "约 " + num(priceMin) + " 元起";
+        }
+        if (priceMax > 0) {
+            return "不超过 " + num(priceMax) + " 元";
+        }
+        return "";
+    }
+
+    /** 已结算时展示实收金额 */
+    public String settleText() {
+        if (finalPrice <= 0) {
+            return "";
+        }
+        return "实付 " + num(finalPrice) + " 元/人";
+    }
+
+    private static String num(double v) {
+        if (v == Math.floor(v)) {
+            return String.valueOf((long) v);
+        }
+        return String.format(java.util.Locale.CHINA, "%.1f", v);
+    }
+
+    public double getPrice() {
+        return price;
+    }
+
+    public String getArrivedTime() {
+        return arrivedTime;
+    }
+
+    /** 是否已确认到达 */
+    public boolean isArrived() {
+        return "arrived".equals(status) || (arrivedTime != null && !arrivedTime.isEmpty());
     }
 
     /**

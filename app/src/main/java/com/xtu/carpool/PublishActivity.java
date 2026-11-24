@@ -58,6 +58,8 @@ public class PublishActivity extends AppCompatActivity {
     private EditText seatEt;
     private EditText contactEt;
     private EditText remarkEt;
+    private EditText priceMinEt;
+    private EditText priceMaxEt;
     private Button btnPickTime;
     private String departTime = "";
     /** 现在就走（即刻拼）：true 时写 mode=instant、经纬度与 15 分钟失效时间 */
@@ -82,6 +84,8 @@ public class PublishActivity extends AppCompatActivity {
         seatEt = findViewById(R.id.et_seat);
         contactEt = findViewById(R.id.et_contact);
         remarkEt = findViewById(R.id.et_remark);
+        priceMinEt = findViewById(R.id.et_price_min);
+        priceMaxEt = findViewById(R.id.et_price_max);
         btnPickTime = findViewById(R.id.btn_pick_time);
         btnSubmit = findViewById(R.id.btn_submit);
 
@@ -272,6 +276,14 @@ public class PublishActivity extends AppCompatActivity {
         String seatStr = seatEt.getText().toString().trim();
         String contact = contactEt.getText().toString().trim();
         String remark = remarkEt.getText().toString().trim();
+        double priceMin = parseMoney(priceMinEt.getText().toString().trim());
+        double priceMax = parseMoney(priceMaxEt.getText().toString().trim());
+        if (priceMin > 0 && priceMax > 0 && priceMin > priceMax) {
+            // 填反了自动换过来，不拦着用户
+            double tmp = priceMin;
+            priceMin = priceMax;
+            priceMax = tmp;
+        }
 
         if (TextUtils.isEmpty(startPlace)) {
             Toast.makeText(this, "请选择或填写出发地", Toast.LENGTH_SHORT).show();
@@ -319,6 +331,12 @@ public class PublishActivity extends AppCompatActivity {
             body.put("seatLeft", seatLeft);
             body.put("contact", contact);
             body.put("remark", remark);
+            if (priceMin > 0) {
+                body.put("priceMin", priceMin);
+            }
+            if (priceMax > 0) {
+                body.put("priceMax", priceMax);
+            }
             if (instantMode) {
                 body.put("mode", "instant");
                 body.put("lat", myLat);
@@ -376,6 +394,19 @@ public class PublishActivity extends AppCompatActivity {
                 }
             }
         });
+    }
+
+    /** 价格输入容错：填不出数字就当没填 */
+    private static double parseMoney(String s) {
+        if (s.isEmpty()) {
+            return 0;
+        }
+        try {
+            double v = Double.parseDouble(s);
+            return v > 0 ? v : 0;
+        } catch (NumberFormatException e) {
+            return 0;
+        }
     }
 
     /** 没发成功才把按钮恢复，发成功就直接关页面，不会重复 */
