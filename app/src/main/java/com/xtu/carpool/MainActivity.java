@@ -1,5 +1,6 @@
 package com.xtu.carpool;
 
+import android.app.AlertDialog;
 import android.app.DatePickerDialog;
 import android.app.TimePickerDialog;
 import android.content.Intent;
@@ -20,6 +21,7 @@ import androidx.recyclerview.widget.RecyclerView;
 import androidx.swiperefreshlayout.widget.SwipeRefreshLayout;
 
 import com.xtu.carpool.adapter.TripAdapter;
+import com.xtu.carpool.model.Booking;
 import com.xtu.carpool.model.Trip;
 import com.xtu.carpool.net.HttpUtil;
 import com.xtu.carpool.util.SpUtil;
@@ -56,6 +58,8 @@ public class MainActivity extends AppCompatActivity {
     private static final int FILTER_AVAILABLE = 3;
 
     private TripAdapter adapter;
+    /** 本次打开首页已经弹过缴费提示，避免来回切页反复弹 */
+    private boolean payPromptShown = false;
     private final List<Trip> allTrips = new ArrayList<>();
     private EditText searchEt;
     private SwipeRefreshLayout refreshLayout;
@@ -261,8 +265,115 @@ public class MainActivity extends AppCompatActivity {
     protected void onResume() {
         super.onResume();
         loadTripList();
+        // 乘客端：一进首页就把「要付多少钱」摆到眼前，不用自己点进「我拼的车」
+        checkPendingPay();
     }
 
+    /** 查我作为乘客、被发起人提醒过付款的申请，有就弹出金额提示 */
+    private void checkPendingPay() {
+        if (payPromptShown) {
+            return;
+        }
+        int userId = SpUtil.getUserId(this);
+        if (userId <= 0) {
+            return;
+        }
+        HttpUtil.get("/api/booking/mine?userId=" + userId, new Callback() {
+            @Override
+            public void onFailure(Call call, IOException e) {
+                // 网络不通就安静跳过，不影响首页加载
+            }
+
+            @Override
+            public void onResponse(Call call, Response response) throws IOException {
+                String resp = response.body().string();
+                try {
+                    JSONObject json = new JSONObject(resp);
+                    if (json.optInt("code", -1) != 200) {
+                        return;
+                    }
+                    JSONArray arr = json.getJSONArray("data");
+                    List<Booking> need = new ArrayList<>();
+                    for (int i = 0; i < arr.length(); i++) {
+                        Booking b = Booking.fromJson(arr.getJSONObject(i));
+                        if ("accepted".equals(b.getStatus())
+                                && "reminded".equals(b.getPayStatus())
+                                && b.getPayAmount() > 0) {
+                            need.add(b);
+                        }
+                    }
+                    if (need.isEmpty()) {
+                        return;
+                    }
+                    runOnUiThread(() -> {
+                        payPromptShown = true;
+                        showPayDialog(need);
+                    });
+                } catch (JSONException ignored) {
+                }
+            }
+        });
+    }
+
+    private void showPayDialog(List<Booking> list) {
+        StringBuilder sb = new StringBuilder();
+        for (Booking b : list) {
+            sb.append(b.getTripInfo()).append("  需付 ")
+                    .append(amountText(b.getPayAmount())).append(" 元\n");
+        }
+        sb.append("\n钱线下转给发起人（微信 / 支付宝都行），转完点下面的按钮，发起人确认收款就结清。");
+        AlertDialog.Builder builder = new AlertDialog.Builder(this)
+                .setTitle(list.size() == 1 ? "发起人提醒你付车费" : "有 " + list.size() + " 笔车费待付")
+                .setMessage(sb.toString())
+                .setNegativeButton("稍后再说", null);
+        if (list.size() == 1) {
+            Booking only = list.get(0);
+            builder.setPositiveButton("我已转账", (d, w) -> declarePaid(only.getBookingId()));
+        } else {
+            builder.setPositiveButton("去「我拼的车」", (d, w) ->
+                    startActivity(new Intent(this, MyJoinActivity.class)));
+        }
+        builder.show();
+    }
+
+    /** 乘客自报已转账：只记账，钱不经过 APP */
+    private void declarePaid(int bookingId) {
+        try {
+            JSONObject body = new JSONObject();
+            body.put("bookingId", bookingId);
+            body.put("payStatus", "declared");
+            HttpUtil.postJson("/api/booking/payStatus", body.toString(), new Callback() {
+                @Override
+                public void onFailure(Call call, IOException e) {
+                    runOnUiThread(() -> Toast.makeText(MainActivity.this,
+                            "提交失败：" + e.getMessage(), Toast.LENGTH_LONG).show());
+                }
+
+                @Override
+                public void onResponse(Call call, Response response) throws IOException {
+                    String resp = response.body().string();
+                    String msg = "已标记为已转账，等发起人确认";
+                    try {
+                        JSONObject json = new JSONObject(resp);
+                        if (!json.optString("msg").isEmpty()) {
+                            msg = json.optString("msg");
+                        }
+                    } catch (JSONException ignored) {
+                    }
+                    final String m = msg;
+                    runOnUiThread(() -> Toast.makeText(MainActivity.this, m, Toast.LENGTH_LONG).show());
+                }
+            });
+        } catch (JSONException ignored) {
+        }
+    }
+
+    private String amountText(double v) {
+        if (v == Math.floor(v)) {
+            return String.valueOf((long) v);
+        }
+        return String.format(Locale.CHINA, "%.1f", v);
+    }
     private void loadTripList() {
         HttpUtil.get("/api/trip/list", new Callback() {
             @Override

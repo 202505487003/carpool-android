@@ -46,24 +46,40 @@ public class Trip {
         Trip t = new Trip();
         t.tripId = obj.optInt("tripId", -1);
         t.userId = obj.optInt("userId", -1);
-        t.startPlace = obj.optString("startPlace");
-        t.endPlace = obj.optString("endPlace");
-        t.departTime = obj.optString("departTime");
+        t.startPlace = str(obj, "startPlace", "");
+        t.endPlace = str(obj, "endPlace", "");
+        t.departTime = str(obj, "departTime", "");
         t.seatLeft = obj.optInt("seatLeft", 0);
-        t.contact = obj.optString("contact");
-        t.remark = obj.optString("remark");
-        t.status = obj.optString("status");
-        t.createTime = obj.optString("createTime");
+        t.contact = str(obj, "contact", "");
+        t.remark = str(obj, "remark", "");
+        t.status = str(obj, "status", "normal");
+        t.createTime = str(obj, "createTime", "");
         t.lat = obj.optDouble("lat", 0);
         t.lng = obj.optDouble("lng", 0);
-        t.mode = obj.optString("mode", "normal");
-        t.expireAt = obj.optString("expireAt", "");
+        t.mode = str(obj, "mode", "normal");
+        t.expireAt = str(obj, "expireAt", "");
         t.price = obj.optDouble("price", 0);
-        t.arrivedTime = obj.optString("arrived_time", "");
+        t.arrivedTime = str(obj, "arrived_time", "");
         t.priceMin = obj.optDouble("price_min", 0);
         t.priceMax = obj.optDouble("price_max", 0);
         t.finalPrice = obj.optDouble("final_price", 0);
         return t;
+    }
+
+    /**
+     * 取字符串字段。云端没填的列返回的是 JSON null，
+     * optString 会把它变成字符串 "null"，导致「已到达」被误判成已到达，这里统一转成默认值。
+     */
+    private static String str(JSONObject obj, String key, String def) {
+        Object v = obj.opt(key);
+        if (v == null || v == JSONObject.NULL) {
+            return def;
+        }
+        String s = String.valueOf(v).trim();
+        if (s.isEmpty() || "null".equals(s) || "undefined".equals(s)) {
+            return def;
+        }
+        return s;
     }
 
     public double getPriceMin() {

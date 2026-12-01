@@ -78,14 +78,11 @@ public class HttpUtil {
             runCloud(callback, new CloudTask() {
                 @Override
                 public String run() throws IOException {
-                    // 先把过期行程标记为 deleted，失败不影响列表返回
+                    // 已出发的行程不再自动删除（删了就再也确认不了到达、记录也丢了），
+                    // 只在列表里过滤：首页只显示还没到出发时间的
                     String now = FMT.format(new Date()).replace(" ", "%20");
-                    try {
-                        cloudWrite("PATCH", "/trip?status=neq.deleted&departTime=lt." + now,
-                                "{\"status\":\"deleted\"}");
-                    } catch (IOException ignored) {
-                    }
-                    String body = cloudGet("/trip?status=neq.deleted&status=neq.arrived&order=departTime.asc");
+                    String body = cloudGet("/trip?status=neq.deleted&status=neq.arrived"
+                            + "&departTime=gte." + now + "&order=departTime.asc");
                     return ok(parseArr(body));
                 }
             });
@@ -1005,8 +1002,9 @@ public class HttpUtil {
     // ---------------------------------------------------------------- 拼车辅助
 
     private static JSONObject firstTrip(int tripId) throws IOException {
+        // 这里要带上 final_price：提醒付款时要用它判断「是否已经结算过」
         JSONArray arr = parseArr(cloudGet("/trip?tripId=eq." + tripId
-                + "&status=neq.deleted&select=tripId,seatLeft,status"));
+                + "&status=neq.deleted&select=tripId,seatLeft,status,final_price,arrived_time"));
         return arr.length() == 0 ? null : arr.optJSONObject(0);
     }
 

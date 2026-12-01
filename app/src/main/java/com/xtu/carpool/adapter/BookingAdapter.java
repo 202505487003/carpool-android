@@ -77,12 +77,12 @@ public class BookingAdapter extends RecyclerView.Adapter<BookingAdapter.Holder> 
         holder.tvTrip.setText(info == null || info.isEmpty() ? "行程 #" + b.getTripId() : info);
         holder.tvContact.setText("申请人联系方式：" + (b.getContact() == null || b.getContact().isEmpty()
                 ? "未填写" : b.getContact()));
+        boolean pending = "pending".equals(b.getStatus());
+        boolean accepted = "accepted".equals(b.getStatus());
         holder.tvStatus.setText(accepted && !"unpaid".equals(b.getPayStatus())
                 ? b.statusText() + " · " + b.payText()
                 : b.statusText());
 
-        boolean pending = "pending".equals(b.getStatus());
-        boolean accepted = "accepted".equals(b.getStatus());
         holder.btnAccept.setVisibility(pending ? View.VISIBLE : View.GONE);
         holder.btnReject.setVisibility(pending ? View.VISIBLE : View.GONE);
         holder.btnRemove.setVisibility(accepted ? View.VISIBLE : View.GONE);

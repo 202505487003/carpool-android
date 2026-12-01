@@ -25,13 +25,26 @@ public class Booking {
         b.bookingId = obj.optInt("bookingId", -1);
         b.tripId = obj.optInt("tripId", -1);
         b.userId = obj.optInt("userId", -1);
-        b.contact = obj.optString("contact");
-        b.tripInfo = obj.optString("tripInfo");
-        b.status = obj.optString("status", "pending");
-        b.createTime = obj.optString("createTime");
-        b.payStatus = obj.optString("pay_status", "unpaid");
+        b.contact = str(obj, "contact", "");
+        b.tripInfo = str(obj, "tripInfo", "");
+        b.status = str(obj, "status", "pending");
+        b.createTime = str(obj, "createTime", "");
+        b.payStatus = str(obj, "pay_status", "unpaid");
         b.payAmount = obj.optDouble("pay_amount", 0);
         return b;
+    }
+
+    /** 云端没填的列返回 JSON null，optString 会得到字符串 "null"，这里统一转成默认值 */
+    private static String str(JSONObject obj, String key, String def) {
+        Object v = obj.opt(key);
+        if (v == null || v == JSONObject.NULL) {
+            return def;
+        }
+        String s = String.valueOf(v).trim();
+        if (s.isEmpty() || "null".equals(s) || "undefined".equals(s)) {
+            return def;
+        }
+        return s;
     }
 
     /** 状态中文，给列表标签用 */
